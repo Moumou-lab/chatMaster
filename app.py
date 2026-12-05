@@ -1,11 +1,8 @@
 import json
-import os
-import re
-import sys
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import Literal, Optional
 from loguru import logger
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse, StreamingResponse
@@ -14,11 +11,11 @@ from pydantic import BaseModel, Field
 from pymilvus.exceptions import MilvusException
 from requests import RequestException
 
-from config.config import *
+from config.config import API_KEY, JEVMODEL_API_KEY
 from client_init import milvus_client_init
 from my_models.chat_model import chat_generate
-from my_models.embed_model import get_embedding
 from process.conversation import MAX_CONTEXT_TURNS, ConversationTurn, resolve_rag_query
+from process.embedding import document_to_milvus, ingest_texts
 from process.roleplay import (
     NoPersonEvidence,
     PersonRequired,
@@ -42,58 +39,11 @@ from process.roundtable_setup import RoundtablePlan, prepare_roundtable
 from process.searching import DEFAULT_TOP_K, MILVUS_RECALL_LIMIT, search
 
 # ==== 初始化 Milvus Lite ====
-# logger.add(sink=sys.stderr, level="INFO", format="{time} | {level} | {message}")
 logger.info("初始化 Milvus 客户端...")
-client = milvus_client_init()
+milvus_client_init()
 if not JEVMODEL_API_KEY:
     logger.info("[Jev] 未配置 JEVMODEL_API_KEY，使用 Milvus 原排序")
 
-def _unique_preserve(seq: List[str]) -> List[str]:
-    seen = set()
-    out = []
-    for s in seq:
-        if s not in seen:
-            seen.add(s)
-            out.append(s)
-    return out
-
-
-# ==== 文本数据上传至向量数据库中（按大段落切分） ====
-def document_to_milvus(file_path: str, overlap_ratio: float = 0.0):
-    logger.info(f"[LoadFile-Para] 加载文件: {file_path}")
-    if not os.path.exists(file_path):
-        raise FileNotFoundError(f"文件不存在: {file_path}")
-    with open(file_path, "r", encoding="utf-8") as f:
-        content = f.read()
-
-    # 正则匹配, 两个段落以上则划分
-    raw_paras = [p.strip() for p in re.split(r"\n{2,}", content) if p.strip()]
-    logger.info(f"[LoadFile-Para] 原始段落数: {len(raw_paras)}")
-
-    chunks: List[str] = []
-    for i, para in enumerate(raw_paras):
-        chunks.append(para)
-        # 可选 overlap：后一段前部 + 前一段尾部
-        if overlap_ratio and i + 1 < len(raw_paras):
-            next_para = raw_paras[i + 1]
-            tail = para.split()[-int(len(para.split()) * overlap_ratio):]
-            head = next_para.split()[:int(len(next_para.split()) * overlap_ratio)]
-            overlap_text = " ".join(tail + head)
-            chunks.append(overlap_text)
-
-    # 去重与清洗（同一文本不重复插入；过滤空白）
-    chunks = [c.strip() for c in chunks if c and c.strip()]
-    chunks = _unique_preserve(chunks)
-    logger.info(f"[LoadFile-Para] 去重后 chunk 数: {len(chunks)}")
-
-    embeddings = get_embedding(chunks)
-    to_insert = [{"vector": emb, "text": txt} for emb, txt in zip(embeddings, chunks)]
-    client.insert(collection_name=COLLECTION_NAME, data=to_insert)
-    client.flush(COLLECTION_NAME)
-    logger.success(f"[LoadFile-Para] 成功插入 {len(to_insert)} 条记录")
-
-
-# ==== FastAPI 接口 ====
 app = FastAPI()
 
 frontend_dir = Path(__file__).resolve().parent / "frontend"
@@ -253,13 +203,9 @@ def roundtable_stream(req: RoundtableRequest) -> StreamingResponse:
 @app.post("/add_doc")
 def add_doc(doc: DocInput):
     logger.info(f"[API] /add_doc 请求文本长度: {len(doc.text)}")
-    # 单条插入（不推荐）：也可以 reuse document_to_milvus
-    chunks = [doc.text.strip()]
-    embeddings = get_embedding(chunks)
-    to_insert = [{"vector": embeddings[0], "text": chunks[0]}]
-    client.insert(collection_name=COLLECTION_NAME, data=to_insert)
-    client.flush(COLLECTION_NAME)
-    return {"status": "ok"}
+    result = ingest_texts([doc.text])
+    return {"status": "ok", **asdict(result)}
+
 
 @app.post("/ingest_file")
 def ingest_file(spec: IngestFileSpec):
@@ -267,8 +213,8 @@ def ingest_file(spec: IngestFileSpec):
     fp = spec.file_path
     ov = spec.overlap_ratio or 0.0
     try:
-        document_to_milvus(fp, overlap_ratio=ov)
-        return {"status": "ok", "chunks": "done"}
+        result = document_to_milvus(fp, overlap_ratio=ov)
+        return {"status": "ok", "chunks": "done", **asdict(result)}
     except Exception as e:
         logger.error(f"[API] /ingest_file 错误: {e}")
         raise HTTPException(status_code=500, detail=str(e))

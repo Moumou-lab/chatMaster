@@ -73,6 +73,7 @@
 
 - 导入文件：
   - `POST /ingest_file`，Body: `{ "file_path": "data/raw/xxx.md", "overlap_ratio": 0.0 }`
+  - 文件导入和 `POST /add_doc` 都会按段落正文查重。响应中的 `inserted` 和 `skipped` 分别表示新增和跳过的重复段落数。重复段落不会重新生成向量。
 - RAG 问答：
   - `POST /rag`，Body: `{ "query": "你的问题", "top_k": 3 }`
 
