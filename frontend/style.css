@@ -142,3 +142,63 @@ summary { cursor: pointer; font-weight: 650; }
   .header-inner { flex-wrap: wrap; gap: 6px 16px; padding-block: 10px; }
   .header-inner nav { flex-wrap: wrap; column-gap: 14px; }
 }
+
+.roundtable-hero { min-height: 236px; }
+.roundtable-hero h1 { margin-top: 0; }
+.roundtable-hero .hero-description { max-width: 34em; }
+.roundtable-art {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 8%;
+  display: grid;
+  place-items: center;
+  width: min(32%, 330px);
+  aspect-ratio: 1;
+  border: 1px solid #bac89554;
+  border-radius: 50%;
+  box-shadow: 0 0 0 22px #bac89512, 0 0 0 44px #bac8950b;
+  transform: translateY(-50%);
+}
+.roundtable-art span {
+  width: 64%;
+  aspect-ratio: 1;
+  border: 1px solid #cad6b080;
+  border-radius: 50%;
+  background: radial-gradient(circle, #6c87614f, #223e3022 70%);
+}
+
+.roundtable-field { display: grid; gap: 6px; color: #344d3e; font-size: 14px; font-weight: 650; }
+.roundtable-field textarea, .roundtable-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid #d5dfd4;
+  border-radius: 8px;
+  background: #fafbf7;
+  color: #213a30;
+  font: 400 15px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+.roundtable-field textarea:focus-visible { outline: 2px solid #357c59; outline-offset: 2px; }
+.roundtable-examples { margin-top: 9px; }
+.roundtable-guests { min-width: 0; margin: 20px 0; padding: 0; border: 0; }
+.roundtable-guests legend { margin-bottom: 7px; padding: 0; font-weight: 700; }
+.roundtable-guest-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.roundtable-guest-grid .roundtable-field > span { color: var(--muted); font-size: 12px; }
+
+.meeting-stage { margin-top: 24px; }
+.meeting-turns { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.meeting-turns li { padding: 12px 16px; border: 1px solid var(--line); border-radius: 9px; background: #fafbf7; }
+.meeting-turns h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 5px; font-size: 15px; }
+.meeting-turns h4 span { color: var(--muted); font-size: 12px; font-weight: 500; }
+.meeting-turns p, .meeting-references p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.meeting-summary { margin-top: 24px; padding: 16px 18px; border-radius: 10px; background: #eaf0e5; }
+.meeting-references { padding-inline-start: 24px; }
+.meeting-references li + li { margin-top: 12px; }
+
+@media (max-width: 620px) {
+  .roundtable-hero .hero-description { max-width: 22em; }
+  .roundtable-art { right: 0; opacity: .4; }
+  .roundtable-guest-grid { gap: 8px; }
+  .roundtable-field input { padding-inline: 7px; }
+}

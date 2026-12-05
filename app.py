@@ -8,6 +8,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from pymilvus.exceptions import MilvusException
+from requests import RequestException
 
 from config.config import *
 from client_init import milvus_client_init
@@ -19,6 +21,7 @@ from process.roleplay import (
     WebResearchUnavailable,
     generate_roleplay,
 )
+from process.roundtable import RoundtableResult, generate_roundtable
 
 # ==== 初始化 Milvus Lite ====
 # logger.add(sink=sys.stderr, level="INFO", format="{time} | {level} | {message}")
@@ -140,6 +143,33 @@ def roleplay_answer(req: RoleplayRequest):
         if not API_KEY:
             raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。") from error
         raise HTTPException(status_code=502, detail="名师模拟暂时不可用，请稍后重试。") from error
+
+
+class RoundtableRequest(BaseModel):
+    topic: str = Field(min_length=1, max_length=500)
+    participants: list[str] = Field(min_length=3, max_length=3)
+
+
+@app.post("/roundtable")
+def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
+    topic = req.topic.strip()
+    participants = [name.strip() for name in req.participants]
+    if not topic:
+        raise HTTPException(status_code=400, detail="请输入讨论议题。")
+    if any(not 2 <= len(name) <= 60 or not re.fullmatch(r"[\w .·’'-]+", name) for name in participants):
+        raise HTTPException(status_code=400, detail="请输入三位参会名师的姓名。")
+    if len({name.casefold() for name in participants}) != len(participants):
+        raise HTTPException(status_code=400, detail="请选择三位不同的名师。")
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。")
+
+    try:
+        return generate_roundtable(topic, participants, search)
+    except NoPersonEvidence as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (RuntimeError, RequestException, MilvusException) as error:
+        logger.warning("圆桌会议生成失败：{}", type(error).__name__)
+        raise HTTPException(status_code=502, detail="圆桌会议生成失败，请稍后重试。") from error
 
 
 @app.post("/add_doc")

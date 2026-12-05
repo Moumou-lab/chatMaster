@@ -94,6 +94,11 @@ def _search_queries(person: str, cue: str, docs: list[str]) -> list[str]:
     return [f"{subject} {topic}" for topic in topics]
 
 
+def matching_person_docs(person: str, docs: list[str]) -> list[str]:
+    identity = person.casefold()
+    return [doc for doc in docs if identity in doc[:360].casefold()]
+
+
 def generate_roleplay(query: str, retrieve: Callable[..., list[str]]) -> dict:
     if not query:
         raise PersonRequired("请输入一位名师的姓名。")
@@ -103,8 +108,7 @@ def generate_roleplay(query: str, retrieve: Callable[..., list[str]]) -> dict:
     except (RuntimeError, ValueError, IndexError, MilvusException, RequestException) as error:
         logger.warning("名师简介召回失败，转为联网查询：{}", type(error).__name__)
         recalled = []
-    identity = person.casefold()
-    docs = [doc for doc in recalled if identity in doc[:360].casefold()][:3]
+    docs = matching_person_docs(person, recalled)[:3]
     research = research_person(person, _search_queries(person, cue, docs))
 
     if not docs and not research.sources:

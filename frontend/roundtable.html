@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>师大先生 · 圆桌会议</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="roundtable.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="师大先生首页">
+        <span class="brand-mark" aria-hidden="true">师</span>
+        <span>师大先生<small>名师知识问答</small></span>
+      </a>
+      <nav aria-label="主导航">
+        <a href="./index.html#ask">知识问答</a>
+        <a href="./index.html?mode=roleplay#ask">名师角色扮演</a>
+        <a class="nav-current" href="./roundtable.html" aria-current="page">圆桌会议</a>
+        <a href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero roundtable-hero" aria-labelledby="roundtable-title">
+      <div class="roundtable-art" aria-hidden="true"><span></span></div>
+      <div class="hero-copy">
+        <h1 id="roundtable-title">圆桌会议</h1>
+        <p class="hero-description">选三位名师围绕一个议题交流，听他们分别怎么想，以及如何回应彼此。</p>
+      </div>
+    </section>
+
+    <section class="ask" aria-labelledby="meeting-title">
+      <div class="section-heading">
+        <span class="section-mark" aria-hidden="true">议</span>
+        <div>
+          <h2 id="meeting-title">发起讨论</h2>
+          <p>AI 模拟 · 发言基于知识库中的人物资料</p>
+        </div>
+      </div>
+
+      <form id="roundtable-form">
+        <label class="roundtable-field" for="topic">
+          <span>讨论议题</span>
+          <textarea id="topic" rows="3" maxlength="500" placeholder="例如，中学数学教学应如何兼顾基础训练与独立思考？" required></textarea>
+        </label>
+
+        <div class="question-list roundtable-examples" aria-label="议题示例">
+          <button id="example-topic" type="button">中学数学教学应如何兼顾基础训练与独立思考？ <span aria-hidden="true">↗</span></button>
+        </div>
+
+        <fieldset class="roundtable-guests">
+          <legend>参会名师</legend>
+          <div class="roundtable-guest-grid">
+            <label class="roundtable-field">
+              <span>第一位</span>
+              <input name="participant" list="teacher-names" value="曹锡华" minlength="2" maxlength="60" required>
+            </label>
+            <label class="roundtable-field">
+              <span>第二位</span>
+              <input name="participant" list="teacher-names" value="曹孚" minlength="2" maxlength="60" required>
+            </label>
+            <label class="roundtable-field">
+              <span>第三位</span>
+              <input name="participant" list="teacher-names" value="常道直" minlength="2" maxlength="60" required>
+            </label>
+          </div>
+          <datalist id="teacher-names">
+            <option value="曹锡华"></option>
+            <option value="曹孚"></option>
+            <option value="常道直"></option>
+            <option value="陈吉余"></option>
+            <option value="陈旭麓"></option>
+            <option value="陈彪如"></option>
+          </datalist>
+        </fieldset>
+
+        <button class="send" type="submit">开始讨论 <span aria-hidden="true">↑</span></button>
+      </form>
+
+      <p id="meeting-status" class="status" role="status" hidden></p>
+    </section>
+
+    <article id="meeting-result" class="ask" tabindex="-1" aria-labelledby="meeting-result-title" hidden>
+      <h2 id="meeting-result-title">讨论记录</h2>
+      <p id="meeting-result-topic" class="result-question"></p>
+      <section class="meeting-stage" aria-labelledby="opening-title">
+        <h3 id="opening-title">独立发言</h3>
+        <ol id="opening-statements" class="meeting-turns"></ol>
+      </section>
+      <section class="meeting-stage" aria-labelledby="responses-title">
+        <h3 id="responses-title">交叉回应</h3>
+        <ol id="response-statements" class="meeting-turns"></ol>
+      </section>
+      <section class="meeting-summary" aria-labelledby="summary-title">
+        <h3 id="summary-title">主持人总结</h3>
+        <p id="meeting-summary" class="answer"></p>
+      </section>
+      <details id="meeting-sources" hidden>
+        <summary id="meeting-sources-label">查看参考资料</summary>
+        <ol id="meeting-source-list" class="meeting-references"></ol>
+      </details>
+    </article>
+  </main>
+
+  <footer class="container footer">
+    <span>师大先生</span>
+    <span>chatMaster · 人物科普教育项目</span>
+  </footer>
+</body>
+</html>

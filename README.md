@@ -84,6 +84,13 @@
 - 模型读取 `config/api-key.json` 中的 `SILICONFLOW_API_KEY`，网页资料搜索使用同一文件中的 `TAVILY_API_KEY`，通过官方 `TavilyClient.search()` 调用，搜索深度为 `advanced`。
 - 在新环境使用库内召回前，先通过 `/ingest_file` 导入 `data/raw/masters_ecnu.md`。
 
+### 圆桌会议
+
+从首页进入「圆桌会议」，填写一个议题并选择三位库内名师。默认参会者为曹锡华、曹孚和常道直，可以替换成其他已有资料的人物。
+
+- `POST /roundtable`，Body 为 `{"topic": "中学数学教学应如何兼顾基础训练与独立思考？", "participants": ["曹锡华", "曹孚", "常道直"]}`。
+- 接口先从 Milvus 召回三位名师的资料，再生成独立发言、交叉回应和主持人总结。首次使用空库时，先导入 `data/raw/masters_ecnu.md`。
+
 ### 模型调用方式
 
 对话接口已改用 OpenAI SDK 调用 SiliconFlow 的 OpenAI 兼容端点，思考参数通过 `extra_body` 传递：
