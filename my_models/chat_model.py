@@ -1,25 +1,84 @@
-import json
-import requests
-from typing import List, Optional
+from typing import Dict, List, Optional
+
 from loguru import logger
+from openai import OpenAI
 
 from config.config import *
 
 
+_client: Optional[OpenAI] = None
 
 
-# ==== RAG 模型回答 ====
-def chat_generate(query: str, context: List[str]) -> str:
-    logger.info(f"[RAG] 发送提问: {query}")
+def _get_client() -> OpenAI:
+    """复用 OpenAI 兼容客户端（SiliconFlow 使用 OpenAI 协议）。"""
+    global _client
     if not API_KEY:
         raise RuntimeError("SILICONFLOW_API_KEY 未配置，请设置环境变量后重试")
+    if _client is None:
+        _client = OpenAI(
+            base_url=BASE_URL,
+            api_key=API_KEY,
+            timeout=CHAT_TIMEOUT,
+        )
+    return _client
+
+
+def call_chat_model(
+    messages: List[Dict[str, str]],
+    *,
+    model: str = CHAT_MODEL,
+    max_tokens: int = CHAT_MAX_TOKENS,
+    enable_thinking: bool = ENABLE_THINKING,
+    thinking_budget: int = THINKING_BUDGET,
+    temperature: float = CHAT_TEMPERATURE,
+    top_p: float = CHAT_TOP_P,
+) -> Dict[str, str]:
+    """调用 OpenAI 兼容的 chat completions 接口。
+
+    返回 {"content": 正文, "reasoning_content": 思考过程}。
+    provider 特有参数（enable_thinking / thinking_budget）通过 extra_body 传递。
+    """
+    try:
+        response = _get_client().chat.completions.create(
+            model=model,
+            messages=messages,
+            stream=False,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            extra_body={
+                "enable_thinking": enable_thinking,
+                "thinking_budget": thinking_budget,
+            },
+        )
+        message = response.choices[0].message
+        content = (message.content or "").strip()
+
+        # SiliconFlow 的思考模型会额外返回 reasoning_content；
+        # 标准 OpenAI 响应没有该字段，做兼容兜底。
+        reasoning = getattr(message, "reasoning_content", None) or ""
+        if not reasoning:
+            reasoning = (getattr(message, "model_extra", None) or {}).get(
+                "reasoning_content", ""
+            ) or ""
+
+        logger.success(f"[Chat] 调用成功，模型: {model}")
+        return {
+            "content": content,
+            "reasoning_content": str(reasoning).strip(),
+        }
+    except Exception as e:
+        logger.error(f"[Chat] 大模型调用失败: {e}")
+        raise RuntimeError(f"大模型调用失败: {e}") from e
+
+
+def _build_rag_messages(query: str, context: List[str]) -> List[Dict[str, str]]:
     doc_text = "\n".join(context)
     system_prompt = """你是 “师大先生”，一个检索增强生成（RAG）助手。
 严格基于用户提供文档回答。
 禁止引入外部信息。
 回答格式简洁明了。
 """
-
     user_prompt = f"""
 文档内容：
 {doc_text}
@@ -27,35 +86,18 @@ def chat_generate(query: str, context: List[str]) -> str:
 {query}
 请基于以上文档内容简洁回答：
 """
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
 
-    headers = {
-        "Authorization": f"Bearer {API_KEY}",
-        "Content-Type": "application/json"
-    }
-    payload = {
-        "model": "Qwen/Qwen3-8B",
-        "max_tokens": 512,
-        "enable_thinking": False,
-        "thinking_budget": 4096,
-        "min_p": 0,
-        "temperature": 0.7,
-        "top_p": 0.8,
-        "top_k": 20,
-        "frequency_penalty": 0.5,
-        "n": 1, # 生成数量
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-    }
 
-    try:
-        resp = requests.post(CHAT_API_URL, headers=headers, json=payload, timeout=15)
-        resp.raise_for_status()
-        result = resp.json()["choices"][0]["message"]["content"].strip()
-        logger.success("[RAG] 获取回答成功")
-        return result
-    except Exception as e:
-        logger.error(f"[RAG] 大模型调用失败: {e}")
-        raise RuntimeError("大模型调用失败")
+def chat_generate_with_reasoning(query: str, context: List[str]) -> Dict[str, str]:
+    """RAG 问答，同时返回正文与模型思考过程。"""
+    logger.info(f"[RAG] 发送提问: {query}")
+    return call_chat_model(_build_rag_messages(query, context))
 
+
+def chat_generate(query: str, context: List[str]) -> str:
+    """RAG 问答（保持原有接口：只返回正文字符串）。"""
+    return chat_generate_with_reasoning(query, context)["content"]

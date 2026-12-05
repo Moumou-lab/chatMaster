@@ -5,10 +5,15 @@ __pycache__/
 # 忽略虚拟环境
 venv/
 .env
+.env.*
+!.env.example
 
 # 忽略 IDE 文件夹
 .vscode/
 .idea/
 
-# 忽略 data 目录
-data/
+# 忽略日志文件
+.workbuddy/
+
+# 忽略本地向量数据库及其锁文件
+/data/vectors/

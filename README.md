@@ -48,16 +48,22 @@
 
 ### 准备
 
-- 创建 `data/` 目录用于存放本地 Milvus Lite 数据库：
-  - `mkdir -p data`
-- 安装依赖：
+- Markdown 原文保存在 `data/raw/`，可随 Git 提交。
+- 默认向量库保存在 `data/vectors/`，启动时会自动创建目录，Git 会忽略该目录。
+- 安装依赖（新增 `openai` SDK）：
   - `pip install -r requirements.txt`
 - 配置环境变量（建议放入 `.env` 或启动前在 shell 中导出）：
   - `export SILICONFLOW_API_KEY=your_api_key`
   - 可选：
-    - `export RAG_DB_FILE=./data/rag_local.db`
+    - `export RAG_DB_FILE=./data/vectors/rag_local.db`
     - `export RAG_COLLECTION_NAME=rag_documents`
     - `export RAG_EMBEDDING_DIM=1024`  # 请与实际嵌入模型维度保持一致
+    - `export RAG_BASE_URL=https://api.siliconflow.cn/v1/`  # OpenAI 兼容接口根地址
+    - `export RAG_CHAT_MODEL=Qwen/Qwen3-8B`  # 对话模型
+    - `export RAG_CHAT_MAX_TOKENS=512`
+    - `export RAG_ENABLE_THINKING=false`  # 是否开启思考
+    - `export RAG_THINKING_BUDGET=1024`  # 思考 token 预算
+    - `export RAG_CHAT_TIMEOUT=60`
 
 ### 运行 API 服务
 
@@ -67,9 +73,28 @@
 ### 使用示例
 
 - 导入文件：
-  - `POST /ingest_file`，Body: `{ "file_path": "data/xxx.md", "overlap_ratio": 0.0 }`
+  - `POST /ingest_file`，Body: `{ "file_path": "data/raw/xxx.md", "overlap_ratio": 0.0 }`
 - RAG 问答：
   - `POST /rag`，Body: `{ "query": "你的问题", "top_k": 3 }`
+
+### 模型调用方式
+
+对话接口已改用 OpenAI SDK 调用 SiliconFlow 的 OpenAI 兼容端点，思考参数通过 `extra_body` 传递：
+
+```python
+from my_models.chat_model import chat_generate, chat_generate_with_reasoning
+
+answer = chat_generate(query, context)                  # 只返回正文，兼容原有调用
+result = chat_generate_with_reasoning(query, context)   # {"content": ..., "reasoning_content": ...}
+```
+
+如需切换到带思考的 DeepSeek-V3.2：
+
+```bash
+export RAG_CHAT_MODEL=Pro/deepseek-ai/DeepSeek-V3.2
+export RAG_ENABLE_THINKING=true
+export RAG_THINKING_BUDGET=1024
+```
 
 ### 说明
 

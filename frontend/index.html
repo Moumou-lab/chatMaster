@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>师大先生 · 名师知识问答</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html" aria-label="师大先生首页">
+        <span class="brand-mark" aria-hidden="true">师</span>
+        <span>师大先生<small>名师知识问答</small></span>
+      </a>
+      <nav aria-label="主导航">
+        <a class="nav-current" href="#ask">知识问答</a>
+        <a href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-art" aria-hidden="true">
+        <span class="book"><span></span><span></span></span>
+      </div>
+      <div class="hero-copy">
+        <p class="hero-label"><span></span> 华东师大名师档案</p>
+        <h1 id="hero-title">走近师大先生</h1>
+        <p class="hero-description">从一个问题出发，了解师大名师的生平、<br class="desktop-break">学术成就和教育思想。</p>
+      </div>
+    </section>
+
+    <section class="ask" id="ask" aria-labelledby="ask-title">
+      <div class="section-heading">
+        <span class="section-mark" aria-hidden="true">问</span>
+        <div>
+          <h2 id="ask-title">向师大先生提问</h2>
+          <p>从名师档案中检索资料，为你的问题寻找答案。</p>
+        </div>
+      </div>
+
+      <form id="question-form">
+        <div class="composer">
+          <textarea id="question" name="query" aria-label="你的问题" placeholder="请输入想了解的人物或问题…" rows="2" required></textarea>
+          <button class="send" type="submit">提问 <span aria-hidden="true">↑</span></button>
+        </div>
+      </form>
+
+      <div class="suggestions">
+        <h3>试试这些问题</h3>
+        <div class="question-list">
+          <button type="button">曹孚的教育思想是什么？ <span aria-hidden="true">↗</span></button>
+          <button type="button">曹锡华有哪些学术贡献？ <span aria-hidden="true">↗</span></button>
+          <button type="button">常道直如何理解教育的任务？ <span aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+
+      <p id="status" class="status" role="status" hidden></p>
+      <article id="result" class="result" aria-labelledby="result-title" hidden>
+        <h3 id="result-title">师大先生的回答</h3>
+        <p class="result-question" id="result-question"></p>
+        <div class="answer" id="answer"></div>
+        <details id="sources" hidden>
+          <summary id="sources-label">查看参考资料</summary>
+          <ol id="source-list"></ol>
+        </details>
+      </article>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <span>师大先生</span>
+    <span>chatMaster · 人物科普教育项目</span>
+  </footer>
+</body>
+</html>

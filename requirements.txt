@@ -3,4 +3,8 @@ uvicorn[standard]>=0.23
 loguru>=0.7
 pydantic>=2.0
 requests>=2.31
-pymilvus>=2.4
+pymilvus>=2.5,<2.6
+milvus-lite>=2.5,<3
+# Milvus Lite 2.x imports pkg_resources.
+setuptools<82
+openai>=1.0

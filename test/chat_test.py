@@ -1,34 +1,18 @@
-import requests
+import os
+import sys
 
-url = "https://api.siliconflow.cn/v1/chat/completions"
+# 直接运行 `python test/chat_test.py` 时，把项目根目录加入模块搜索路径
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-payload = {
-    "model": "Qwen/Qwen3-8B",
-    "max_tokens": 512,
-    "enable_thinking": False,
-    "thinking_budget": 4096,
-    "min_p": 0.05,
-    "temperature": 0.7,
-    "top_p": 0.7,
-    "top_k": 50,
-    "frequency_penalty": 0.5,
-    "n": 1,
-    "messages": [
-        {
-            "content": "你是师大先生",
-            "role": "system"
-        },
-        {
-            "content": "你好",
-            "role": "user"
-        }
-    ]
-}
-headers = {
-    "Authorization": "Bearer sk-nhnklopejonbklumkchlnsjaluxbetocvqdzevgcrjptjlpj",
-    "Content-Type": "application/json"
-}
+from my_models.chat_model import call_chat_model
 
-response = requests.post(url, json=payload, headers=headers)
 
-print(response.json())
+if __name__ == "__main__":
+    result = call_chat_model(
+        messages=[
+            {"role": "system", "content": "你是师大先生"},
+            {"role": "user", "content": "你好"},
+        ]
+    )
+    print("正文:", result["content"])
+    print("思考过程:", result["reasoning_content"] or "（未开启或未返回）")

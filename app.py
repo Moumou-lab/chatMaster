@@ -1,9 +1,12 @@
 import os
 import re
 import sys
+from pathlib import Path
 from typing import List, Optional
 from loguru import logger
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from config.config import *
@@ -83,6 +86,15 @@ def search(query: str, top_k: int = 3) -> List[str]:
 # ==== FastAPI 接口 ====
 app = FastAPI()
 
+frontend_dir = Path(__file__).resolve().parent / "frontend"
+app.mount("/frontend", StaticFiles(directory=frontend_dir), name="frontend")
+
+
+@app.get("/", include_in_schema=False)
+def frontend_page():
+    return RedirectResponse("/frontend/index.html")
+
+
 class QueryRequest(BaseModel):
     query: str
     top_k: Optional[int] = 3
@@ -151,5 +163,5 @@ def test_local_rag(data_path: str):
 
 
 if __name__ == "__main__":
-    data_path = "data/masters_ecnu.md"
+    data_path = "data/raw/masters_ecnu.md"
     test_local_rag(data_path)

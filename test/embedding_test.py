@@ -1,4 +1,10 @@
+import os
+
 import requests
+
+api_key = os.getenv("SILICONFLOW_API_KEY")
+if not api_key:
+    raise SystemExit("请先设置 SILICONFLOW_API_KEY 环境变量。")
 
 url = "https://api.siliconflow.cn/v1/embeddings"
 
@@ -8,7 +14,7 @@ payload = {
     "encoding_format": "float"
 }
 headers = {
-    "Authorization": "Bearer sk-nhnklopejonbklumkchlnsjaluxbetocvqdzevgcrjptjlpj",
+    "Authorization": f"Bearer {api_key}",
     "Content-Type": "application/json"
 }
 

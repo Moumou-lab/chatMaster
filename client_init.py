@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Optional
 
 from config.config import *
@@ -12,6 +13,8 @@ def get_client() -> MilvusClient:
     global _client
     if _client is None:
         logger.info("初始化 Milvus 客户端 …")
+        if DB_FILE == DEFAULT_DB_FILE:
+            Path(DB_FILE).parent.mkdir(parents=True, exist_ok=True)
         _client = MilvusClient(DB_FILE)
     return _client
 
