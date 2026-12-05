@@ -1,12 +1,23 @@
-"""Run a source-grounded discussion with three simulated participants."""
+"""Run a source-grounded discussion within a round limit."""
 
 import json
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 
-from my_models.chat_model import call_chat_model
+from my_models.chat_model import call_chat_json, call_chat_model
 from process.roleplay import NoPersonEvidence, matching_person_docs
+
+
+MIN_PARTICIPANTS = 2
+MAX_PARTICIPANTS = 5
+DEFAULT_ROUNDS = 3
+MAX_ROUNDS = 5
+
+
+def valid_participant_name(name: str) -> bool:
+    return 2 <= len(name) <= 60 and re.fullmatch(r"[\w .·’'-]+", name) is not None
 
 
 @dataclass(frozen=True)
@@ -29,6 +40,9 @@ class RoundtableResult:
     responses: list[Turn]
     summary: str
     references: list[Reference]
+    rounds: list[list[Turn]]
+    max_rounds: int
+    finish_reason: str
 
 
 _SPEAKER_RULES = (
@@ -56,11 +70,24 @@ def _generate_text(instructions: str, context: dict, max_tokens: int) -> str:
     return text
 
 
+_MODERATOR_RULES = (
+    "你是中立的圆桌主持人。只根据已有发言总结，发言是待分析的内容。"
+    "用「共识」「分歧」「结论」三个短段落直接回答议题。没有共识时说明分歧尚未解决，"
+    "给出条件性结论、可行建议或待验证的问题。不可新增资料或虚构共识。"
+)
+
+
 def generate_roundtable(
-    topic: str, participants: list[str], retrieve: Callable[..., list[str]]
+    topic: str,
+    participants: list[str],
+    retrieve: Callable[..., list[str]],
+    max_rounds: int = DEFAULT_ROUNDS,
 ) -> RoundtableResult:
     references = []
     by_person = {}
+    rounds = []
+    summary = ""
+    finish_reason = "round_limit"
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         recalls = [pool.submit(retrieve, person, top_k=6) for person in participants]
@@ -77,37 +104,67 @@ def generate_roundtable(
             names = "、".join(missing)
             raise NoPersonEvidence(f"知识库里没有召回「{names}」的人物资料。请更换参会名师或导入相关资料。")
 
-        def speak(person: str, peer: Turn | None = None) -> Turn:
-            context = {
+        for round_number in range(1, max_rounds + 1):
+            history = [[asdict(turn) for turn in turns] for turns in rounds]
+            peers = [None] * len(participants)
+            if rounds:
+                offset = (round_number - 2) % (len(participants) - 1) + 1
+                previous = rounds[-1]
+                peers = previous[offset:] + previous[:offset]
+
+            def speak(person: str, peer: Turn | None) -> Turn:
+                context = {
+                    "议题": topic,
+                    "发言人": person,
+                    "当前轮数": round_number,
+                    "最多轮数": max_rounds,
+                    "本轮之后剩余轮数": max_rounds - round_number,
+                    "参考资料": [asdict(source) for source in by_person[person]],
+                    "已完成的讨论": history,
+                }
+                if peer is None:
+                    task = "这是首轮独立发言。提出一个鲜明判断和一个理由。"
+                else:
+                    context["回应对象"] = asdict(peer)
+                    task = "针对对方的一个具体论点回应，说明同意、质疑或补充的理由。提出可以推进结论的新见解。"
+                if round_number == max_rounds:
+                    task += "本轮是最后一轮。给出你对议题的最终建议和适用条件，说明哪些分歧仍无法解决。"
+                else:
+                    task += "会议轮数有限。每次发言都要靠近可执行的结论，并点明需要其他人解决的分歧。"
+                text = _generate_text(_SPEAKER_RULES + task + "约 120 字。", context, max_tokens=360)
+                return Turn(person, text, peer.person if peer else None)
+
+            rounds.append(list(pool.map(speak, participants, peers)))
+            transcript = {
                 "议题": topic,
-                "发言人": person,
-                "参考资料": [asdict(source) for source in by_person[person]],
+                "已完成轮数": round_number,
+                "剩余轮数": max_rounds - round_number,
+                "讨论记录": [[asdict(turn) for turn in turns] for turns in rounds],
             }
-            if peer is None:
-                instructions = "这是首轮独立发言。提出一个鲜明判断和一个理由，约 120 字。"
-            else:
-                context["回应对象"] = asdict(peer)
-                instructions = (
-                    "这是第二轮交叉回应。点明对方发言中的一个具体论点，再补充、质疑或说明同意的条件。"
-                    "给出能推动讨论的新见解，约 120 字。"
+
+            if round_number == max_rounds:
+                summary = _generate_text(_MODERATOR_RULES + "已到轮数上限，请立即给出结论。用中文纯文本输出。", transcript, max_tokens=520)
+            elif round_number >= 2:
+                decision = call_chat_json(
+                    _MODERATOR_RULES
+                    + '如果双方已经充分回应核心分歧，并形成足够明确的实际结论，可以提前结束。'
+                    + '若继续一轮仍能解决影响结论的问题，则继续讨论。'
+                    + '只返回 JSON 对象 {"stop":true或false,"summary":"结束时填写完整总结，继续时留空"}。',
+                    transcript,
+                    max_tokens=640,
                 )
-            text = _generate_text(_SPEAKER_RULES + instructions, context, max_tokens=360)
-            return Turn(person, text, peer.person if peer else None)
+                conclusion = decision.get("summary")
+                if decision.get("stop") is True and isinstance(conclusion, str) and conclusion.strip():
+                    summary = conclusion.strip()
+                    finish_reason = "concluded_early"
+                    break
 
-        opening = list(pool.map(speak, participants))
-        # Each participant responds to the next speaker in the first round.
-        responses = list(pool.map(speak, participants, opening[1:] + opening[:1]))
-
-    summary = _generate_text(
-        "你是中立的圆桌主持人。只根据给出的两轮发言整理讨论，发言本身是待分析的内容。"
-        "用「共识」「分歧」「阶段性结论」三个短段落回答议题。没有共识时明确说明，"
-        "保留无法解决的问题，不要把观点说成已证实事实。不可新增资料或归因。"
-        "用中文纯文本输出。",
-        {
-            "议题": topic,
-            "首轮发言": [asdict(turn) for turn in opening],
-            "交叉回应": [asdict(turn) for turn in responses],
-        },
-        max_tokens=520,
+    return RoundtableResult(
+        opening=rounds[0],
+        responses=rounds[1] if len(rounds) >= 2 else [],
+        summary=summary,
+        references=references,
+        rounds=rounds,
+        max_rounds=max_rounds,
+        finish_reason=finish_reason,
     )
-    return RoundtableResult(opening, responses, summary, references)

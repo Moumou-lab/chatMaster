@@ -181,10 +181,21 @@ summary { cursor: pointer; font-weight: 650; }
 }
 .roundtable-field textarea:focus-visible { outline: 2px solid #357c59; outline-offset: 2px; }
 .roundtable-examples { margin-top: 9px; }
-.roundtable-guests { min-width: 0; margin: 20px 0; padding: 0; border: 0; }
-.roundtable-guests legend { margin-bottom: 7px; padding: 0; font-weight: 700; }
-.roundtable-guest-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.roundtable-guest-grid .roundtable-field > span { color: var(--muted); font-size: 12px; }
+.meeting-intro { color: var(--muted); font-size: 14px; }
+.setup-dialogue { display: grid; gap: 10px; margin: 16px 0; padding: 0; list-style: none; }
+.setup-dialogue:empty { display: none; }
+.setup-dialogue li { max-width: min(82%, 720px); padding: 10px 14px; border-radius: 9px; background: #f0f4eb; }
+.setup-dialogue li[data-role="user"] { justify-self: end; background: #e2ede2; }
+.setup-dialogue strong { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
+.setup-dialogue p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.setup-form { margin-top: 12px; }
+.setup-actions, .meeting-plan-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.roundtable-secondary { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; color: #344d3e; background: #fafbf7; }
+.meeting-plan { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: #f4f7ef; }
+#plan-topic { margin-top: 6px; overflow-wrap: anywhere; }
+.plan-guests { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; padding: 0; list-style: none; }
+.plan-guests li { padding: 3px 9px; border: 1px solid #d5e2d1; border-radius: 7px; background: white; font-size: 13px; }
+#round-budget { width: 9em; }
 
 .meeting-stage { margin-top: 24px; }
 .meeting-turns { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
@@ -199,6 +210,6 @@ summary { cursor: pointer; font-weight: 650; }
 @media (max-width: 620px) {
   .roundtable-hero .hero-description { max-width: 22em; }
   .roundtable-art { right: 0; opacity: .4; }
-  .roundtable-guest-grid { gap: 8px; }
+  .setup-dialogue li { max-width: 94%; }
   .roundtable-field input { padding-inline: 7px; }
 }

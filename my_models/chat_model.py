@@ -1,3 +1,4 @@
+import json
 from typing import Dict, List, Optional
 
 from loguru import logger
@@ -70,6 +71,26 @@ def call_chat_model(
     except Exception as e:
         logger.error(f"[Chat] 大模型调用失败: {e}")
         raise RuntimeError(f"大模型调用失败: {e}") from e
+
+
+def call_chat_json(system: str, user: dict, max_tokens: int) -> dict:
+    result = call_chat_model(
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
+        ],
+        temperature=0,
+        enable_thinking=False,
+        max_tokens=max_tokens,
+    )
+    text = result["content"].strip()
+    if text.startswith("```") and text.endswith("```"):
+        text = text.split("\n", 1)[-1].removesuffix("```").strip()
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _build_rag_messages(query: str, context: List[str]) -> List[Dict[str, str]]:

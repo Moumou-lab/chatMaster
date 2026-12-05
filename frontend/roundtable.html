@@ -29,7 +29,7 @@
       <div class="roundtable-art" aria-hidden="true"><span></span></div>
       <div class="hero-copy">
         <h1 id="roundtable-title">圆桌会议</h1>
-        <p class="hero-description">选三位名师围绕一个议题交流，听他们分别怎么想，以及如何回应彼此。</p>
+        <p class="hero-description">告诉助手你想讨论什么、想听谁的观点。确认阵容后，名师们会在给定轮数内讨论并形成结论。</p>
       </div>
     </section>
 
@@ -37,48 +37,40 @@
       <div class="section-heading">
         <span class="section-mark" aria-hidden="true">议</span>
         <div>
-          <h2 id="meeting-title">发起讨论</h2>
+          <h2 id="meeting-title">准备圆桌</h2>
           <p>AI 模拟 · 发言基于知识库中的人物资料</p>
         </div>
       </div>
 
-      <form id="roundtable-form">
+      <p class="meeting-intro">输入议题，也可以直接指定名师、说出感兴趣的领域，或请助手推荐。</p>
+      <ol id="setup-dialogue" class="setup-dialogue" aria-live="polite" aria-label="会前对话"></ol>
+
+      <form id="setup-form" class="setup-form">
         <label class="roundtable-field" for="topic">
-          <span>讨论议题</span>
-          <textarea id="topic" rows="3" maxlength="500" placeholder="例如，中学数学教学应如何兼顾基础训练与独立思考？" required></textarea>
+          <span id="setup-input-label">讨论议题</span>
+          <textarea id="topic" rows="2" maxlength="500" placeholder="例如，中学数学教学应如何兼顾基础训练与独立思考？" required></textarea>
         </label>
-
-        <div class="question-list roundtable-examples" aria-label="议题示例">
-          <button id="example-topic" type="button">中学数学教学应如何兼顾基础训练与独立思考？ <span aria-hidden="true">↗</span></button>
+        <div class="setup-actions">
+          <button class="send" type="submit">发送 <span aria-hidden="true">↑</span></button>
+          <button id="reset-meeting" class="roundtable-secondary" type="button" hidden>重新准备</button>
         </div>
+      </form>
 
-        <fieldset class="roundtable-guests">
-          <legend>参会名师</legend>
-          <div class="roundtable-guest-grid">
-            <label class="roundtable-field">
-              <span>第一位</span>
-              <input name="participant" list="teacher-names" value="曹锡华" minlength="2" maxlength="60" required>
-            </label>
-            <label class="roundtable-field">
-              <span>第二位</span>
-              <input name="participant" list="teacher-names" value="曹孚" minlength="2" maxlength="60" required>
-            </label>
-            <label class="roundtable-field">
-              <span>第三位</span>
-              <input name="participant" list="teacher-names" value="常道直" minlength="2" maxlength="60" required>
-            </label>
-          </div>
-          <datalist id="teacher-names">
-            <option value="曹锡华"></option>
-            <option value="曹孚"></option>
-            <option value="常道直"></option>
-            <option value="陈吉余"></option>
-            <option value="陈旭麓"></option>
-            <option value="陈彪如"></option>
-          </datalist>
-        </fieldset>
+      <div id="roundtable-examples" class="question-list roundtable-examples" aria-label="议题示例">
+        <button id="example-topic" type="button">中学数学教学应如何兼顾基础训练与独立思考？ <span aria-hidden="true">↗</span></button>
+      </div>
 
-        <button class="send" type="submit">开始讨论 <span aria-hidden="true">↑</span></button>
+      <form id="meeting-plan" class="meeting-plan" aria-labelledby="plan-title" hidden>
+        <h3 id="plan-title">确认讨论安排</h3>
+        <p id="plan-topic"></p>
+        <ul id="plan-guests" class="plan-guests" aria-label="参会名师"></ul>
+        <div class="meeting-plan-actions">
+          <label class="roundtable-field" for="round-budget">
+            <span>最多讨论轮数</span>
+            <input id="round-budget" type="number" value="3" min="1" max="5" required>
+          </label>
+          <button class="send" type="submit">开始讨论 <span aria-hidden="true">↑</span></button>
+        </div>
       </form>
 
       <p id="meeting-status" class="status" role="status" hidden></p>
@@ -87,16 +79,10 @@
     <article id="meeting-result" class="ask" tabindex="-1" aria-labelledby="meeting-result-title" hidden>
       <h2 id="meeting-result-title">讨论记录</h2>
       <p id="meeting-result-topic" class="result-question"></p>
-      <section class="meeting-stage" aria-labelledby="opening-title">
-        <h3 id="opening-title">独立发言</h3>
-        <ol id="opening-statements" class="meeting-turns"></ol>
-      </section>
-      <section class="meeting-stage" aria-labelledby="responses-title">
-        <h3 id="responses-title">交叉回应</h3>
-        <ol id="response-statements" class="meeting-turns"></ol>
-      </section>
+      <p id="meeting-tally" class="person-meta"></p>
+      <div id="meeting-rounds"></div>
       <section class="meeting-summary" aria-labelledby="summary-title">
-        <h3 id="summary-title">主持人总结</h3>
+        <h3 id="summary-title">最终结论</h3>
         <p id="meeting-summary" class="answer"></p>
       </section>
       <details id="meeting-sources" hidden>

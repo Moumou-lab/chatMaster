@@ -2,7 +2,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 from loguru import logger
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
@@ -21,7 +21,16 @@ from process.roleplay import (
     WebResearchUnavailable,
     generate_roleplay,
 )
-from process.roundtable import RoundtableResult, generate_roundtable
+from process.roundtable import (
+    DEFAULT_ROUNDS,
+    MAX_PARTICIPANTS,
+    MAX_ROUNDS,
+    MIN_PARTICIPANTS,
+    RoundtableResult,
+    generate_roundtable,
+    valid_participant_name,
+)
+from process.roundtable_setup import RoundtablePlan, prepare_roundtable
 
 # ==== 初始化 Milvus Lite ====
 # logger.add(sink=sys.stderr, level="INFO", format="{time} | {level} | {message}")
@@ -147,7 +156,35 @@ def roleplay_answer(req: RoleplayRequest):
 
 class RoundtableRequest(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
-    participants: list[str] = Field(min_length=3, max_length=3)
+    participants: list[str] = Field(min_length=MIN_PARTICIPANTS, max_length=MAX_PARTICIPANTS)
+    max_rounds: int = Field(default=DEFAULT_ROUNDS, ge=1, le=MAX_ROUNDS)
+
+
+class RoundtableMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1500)
+
+
+class RoundtableSetupRequest(BaseModel):
+    messages: list[RoundtableMessage] = Field(min_length=1, max_length=24)
+
+
+@app.post("/roundtable/prepare")
+def roundtable_prepare(req: RoundtableSetupRequest) -> RoundtablePlan:
+    for index, message in enumerate(req.messages):
+        role = "user" if index % 2 == 0 else "assistant"
+        if message.role != role or not message.content.strip():
+            raise HTTPException(status_code=400, detail="会前对话格式有误。")
+    if req.messages[-1].role != "user":
+        raise HTTPException(status_code=400, detail="请先发送你的回复。")
+    if not API_KEY:
+        raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。")
+
+    try:
+        return prepare_roundtable([message.model_dump() for message in req.messages], search)
+    except (RuntimeError, RequestException, MilvusException) as error:
+        logger.warning("圆桌准备失败：{}", type(error).__name__)
+        raise HTTPException(status_code=502, detail="暂时无法准备圆桌会议，请重试。") from error
 
 
 @app.post("/roundtable")
@@ -156,15 +193,15 @@ def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
     participants = [name.strip() for name in req.participants]
     if not topic:
         raise HTTPException(status_code=400, detail="请输入讨论议题。")
-    if any(not 2 <= len(name) <= 60 or not re.fullmatch(r"[\w .·’'-]+", name) for name in participants):
-        raise HTTPException(status_code=400, detail="请输入三位参会名师的姓名。")
+    if not all(valid_participant_name(name) for name in participants):
+        raise HTTPException(status_code=400, detail="请输入有效的参会名师姓名。")
     if len({name.casefold() for name in participants}) != len(participants):
-        raise HTTPException(status_code=400, detail="请选择三位不同的名师。")
+        raise HTTPException(status_code=400, detail="请选择不同的名师。")
     if not API_KEY:
         raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。")
 
     try:
-        return generate_roundtable(topic, participants, search)
+        return generate_roundtable(topic, participants, search, req.max_rounds)
     except NoPersonEvidence as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except (RuntimeError, RequestException, MilvusException) as error:
