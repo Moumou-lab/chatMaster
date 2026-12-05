@@ -131,3 +131,14 @@ summary { cursor: pointer; font-weight: 650; }
   h2 { font-size: 21px; }
   .send { gap: 6px; padding-inline: 10px; }
 }
+
+.person-panel { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.person-avatar { display: grid; position: relative; flex: 0 0 64px; width: 64px; height: 72px; place-items: center; overflow: hidden; border-radius: 10px; background: #e0e9da; font: 700 27px var(--serif); }
+.person-name { font: 700 22px var(--serif); }
+.person-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
+#source-list a { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 480px) {
+  .header-inner { flex-wrap: wrap; gap: 6px 16px; padding-block: 10px; }
+  .header-inner nav { flex-wrap: wrap; column-gap: 14px; }
+}

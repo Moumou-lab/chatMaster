@@ -17,3 +17,6 @@ venv/
 
 # 忽略本地向量数据库及其锁文件
 /data/vectors/
+
+# 忽略本地 API 密钥
+/config/api-key.json

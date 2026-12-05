@@ -7,12 +7,18 @@ from loguru import logger
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from config.config import *
 from client_init import milvus_client_init
 from my_models.chat_model import chat_generate
 from my_models.embed_model import get_embedding
+from process.roleplay import (
+    NoPersonEvidence,
+    PersonRequired,
+    WebResearchUnavailable,
+    generate_roleplay,
+)
 
 # ==== 初始化 Milvus Lite ====
 # logger.add(sink=sys.stderr, level="INFO", format="{time} | {level} | {message}")
@@ -115,6 +121,26 @@ def rag_answer(req: QueryRequest):
         raise HTTPException(status_code=404, detail="未找到相关文档")
     answer = chat_generate(req.query, context)
     return {"answer": answer, "docs": context}
+
+class RoleplayRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/roleplay")
+def roleplay_answer(req: RoleplayRequest):
+    try:
+        return generate_roleplay(req.query.strip(), search)
+    except PersonRequired as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except NoPersonEvidence as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except WebResearchUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except RuntimeError as error:
+        if not API_KEY:
+            raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。") from error
+        raise HTTPException(status_code=502, detail="名师模拟暂时不可用，请稍后重试。") from error
+
 
 @app.post("/add_doc")
 def add_doc(doc: DocInput):

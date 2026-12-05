@@ -52,9 +52,8 @@
 - 默认向量库保存在 `data/vectors/`，启动时会自动创建目录，Git 会忽略该目录。
 - 安装依赖（新增 `openai` SDK）：
   - `pip install -r requirements.txt`
-- 配置环境变量（建议放入 `.env` 或启动前在 shell 中导出）：
-  - `export SILICONFLOW_API_KEY=your_api_key`
-  - 可选：
+- 复制 `config/api-key-example.json` 为 `config/api-key.json`，填写 `SILICONFLOW_API_KEY`。真实配置文件已加入忽略规则。
+- 可选环境变量：
     - `export RAG_DB_FILE=./data/vectors/rag_local.db`
     - `export RAG_COLLECTION_NAME=rag_documents`
     - `export RAG_EMBEDDING_DIM=1024`  # 请与实际嵌入模型维度保持一致
@@ -77,6 +76,14 @@
 - RAG 问答：
   - `POST /rag`，Body: `{ "query": "你的问题", "top_k": 3 }`
 
+### 名师角色扮演
+
+从首页进入「名师角色扮演」，输入「介绍曹锡华」等问题。后端先检索 Milvus，用命中的个人简介提取机构、研究方向等搜索词，再联网补充资料。没有命中时按姓名和问题中的身份线索联网查询。回答展示资料出处，人物头像用姓名生成。联网结果只用于本次回答。
+
+- `POST /roleplay`，Body 为 `{"query": "介绍曹锡华"}`。
+- 模型读取 `config/api-key.json` 中的 `SILICONFLOW_API_KEY`，网页资料搜索使用同一文件中的 `TAVILY_API_KEY`，搜索深度为 `advanced`。
+- 在新环境使用库内召回前，先通过 `/ingest_file` 导入 `data/raw/masters_ecnu.md`。
+
 ### 模型调用方式
 
 对话接口已改用 OpenAI SDK 调用 SiliconFlow 的 OpenAI 兼容端点，思考参数通过 `extra_body` 传递：
@@ -98,7 +105,7 @@ export RAG_THINKING_BUDGET=1024
 
 ### 说明
 
-- 配置项从环境变量读取，避免在代码中硬编码敏感信息。
+- API key 从本地 `config/api-key.json` 读取。调整后需重启服务。
 - Milvus 客户端在首次启动时自动初始化并确保集合存在。
 
 ---

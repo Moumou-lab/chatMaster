@@ -16,7 +16,8 @@
         <span>师大先生<small>名师知识问答</small></span>
       </a>
       <nav aria-label="主导航">
-        <a class="nav-current" href="#ask">知识问答</a>
+        <a id="knowledge-nav" class="nav-current" href="./index.html#ask" aria-current="page">知识问答</a>
+        <a id="roleplay-nav" href="./index.html?mode=roleplay#ask">名师角色扮演</a>
         <a href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
       </nav>
     </div>
@@ -39,7 +40,7 @@
         <span class="section-mark" aria-hidden="true">问</span>
         <div>
           <h2 id="ask-title">向师大先生提问</h2>
-          <p>从名师档案中检索资料，为你的问题寻找答案。</p>
+          <p id="ask-description">从名师档案中检索资料，为你的问题寻找答案。</p>
         </div>
       </div>
 
@@ -62,6 +63,15 @@
       <p id="status" class="status" role="status" hidden></p>
       <article id="result" class="result" aria-labelledby="result-title" hidden>
         <h3 id="result-title">师大先生的回答</h3>
+        <div id="person-panel" class="person-panel" hidden>
+          <div class="person-avatar">
+            <span id="person-initial" aria-hidden="true"></span>
+          </div>
+          <div>
+            <p id="person-name" class="person-name"></p>
+            <p class="person-meta">AI 模拟 · 根据资料生成</p>
+          </div>
+        </div>
         <p class="result-question" id="result-question"></p>
         <div class="answer" id="answer"></div>
         <details id="sources" hidden>

@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 
 
 # ==== Milvus 配置 ====
@@ -31,5 +33,23 @@ CHAT_TEMPERATURE = float(os.getenv("RAG_TEMPERATURE", "0.7"))
 CHAT_TOP_P = float(os.getenv("RAG_TOP_P", "0.8"))
 CHAT_TIMEOUT = float(os.getenv("RAG_CHAT_TIMEOUT", "60"))
 
-# 从环境变量读取敏感信息，避免泄露到代码库
-API_KEY = os.getenv("SILICONFLOW_API_KEY", "")
+# ==== 本地 API 密钥 ====
+API_KEY_FILE = Path(__file__).with_name("api-key.json")
+
+
+def _load_api_keys() -> dict[str, str]:
+    try:
+        data = json.loads(API_KEY_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError as error:
+        raise ValueError("config/api-key.json 格式错误，请参考 api-key-example.json。") from error
+
+    if not isinstance(data, dict) or any(not isinstance(value, str) for value in data.values()):
+        raise ValueError("config/api-key.json 必须是以字符串作为值的 JSON 对象。")
+    return {name: value.strip() for name, value in data.items()}
+
+
+_api_keys = _load_api_keys()
+API_KEY = _api_keys.get("SILICONFLOW_API_KEY", "")
+TAVILY_API_KEY = _api_keys.get("TAVILY_API_KEY", "")
