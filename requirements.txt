@@ -8,3 +8,4 @@ milvus-lite>=2.5,<3
 # Milvus Lite 2.x imports pkg_resources.
 setuptools<82
 openai>=1.0
+tavily-python>=0.8.5

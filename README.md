@@ -81,7 +81,7 @@
 从首页进入「名师角色扮演」，输入「介绍曹锡华」等问题。后端先检索 Milvus，用命中的个人简介提取机构、研究方向等搜索词，再联网补充资料。没有命中时按姓名和问题中的身份线索联网查询。回答展示资料出处，人物头像用姓名生成。联网结果只用于本次回答。
 
 - `POST /roleplay`，Body 为 `{"query": "介绍曹锡华"}`。
-- 模型读取 `config/api-key.json` 中的 `SILICONFLOW_API_KEY`，网页资料搜索使用同一文件中的 `TAVILY_API_KEY`，搜索深度为 `advanced`。
+- 模型读取 `config/api-key.json` 中的 `SILICONFLOW_API_KEY`，网页资料搜索使用同一文件中的 `TAVILY_API_KEY`，通过官方 `TavilyClient.search()` 调用，搜索深度为 `advanced`。
 - 在新环境使用库内召回前，先通过 `/ingest_file` 导入 `data/raw/masters_ecnu.md`。
 
 ### 模型调用方式

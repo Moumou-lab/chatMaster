@@ -8,11 +8,16 @@ from urllib.parse import urlsplit
 
 import requests
 from loguru import logger
+from tavily import TavilyClient
+from tavily.errors import (
+    BadRequestError,
+    ForbiddenError,
+    InvalidAPIKeyError,
+    TimeoutError as TavilyTimeoutError,
+    UsageLimitExceededError,
+)
 
 from config.config import TAVILY_API_KEY
-
-
-TAVILY_API = "https://api.tavily.com/search"
 
 
 @dataclass(frozen=True)
@@ -41,15 +46,17 @@ def _https_url(url: str) -> bool:
 
 
 def _tavily_search(person: str, query: str, api_key: str) -> list[WebSource]:
-    response = requests.post(
-        TAVILY_API,
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={"query": query, "search_depth": "advanced", "max_results": 4},
-        timeout=(3, 25),
+    client = TavilyClient(api_key=api_key)
+    response = client.search(
+        query=query,
+        search_depth="advanced",
+        include_favicon=True,
+        include_usage=True,
+        max_results=4,
+        timeout=25,
     )
-    response.raise_for_status()
     sources = []
-    for result in response.json().get("results", []):
+    for result in response.get("results", []):
         url = result.get("url", "")
         title = _plain_text(result.get("title") or "")
         excerpt = _plain_text(result.get("content") or "")
@@ -66,7 +73,15 @@ def _search_topic(person: str, query: str) -> list[WebSource] | None:
     except requests.HTTPError as error:
         status = error.response.status_code if error.response is not None else "未知"
         logger.warning("Tavily 网页搜索失败，HTTP {}", status)
-    except (requests.RequestException, ValueError) as error:
+    except (
+        BadRequestError,
+        ForbiddenError,
+        InvalidAPIKeyError,
+        TavilyTimeoutError,
+        UsageLimitExceededError,
+        requests.RequestException,
+        ValueError,
+    ) as error:
         logger.warning("Tavily 网页搜索失败：{}", type(error).__name__)
     return None
 
