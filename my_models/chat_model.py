@@ -93,7 +93,7 @@ def call_chat_json(system: str, user: dict, max_tokens: int) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _build_rag_messages(query: str, context: List[str]) -> List[Dict[str, str]]:
+def _build_rag_messages(query: str, context: List[str], history: Optional[list[dict]] = None) -> List[Dict[str, str]]:
     doc_text = "\n".join(context)
     system_prompt = """你是 “师大先生”，一个检索增强生成（RAG）助手。
 严格基于用户提供文档回答。
@@ -107,18 +107,21 @@ def _build_rag_messages(query: str, context: List[str]) -> List[Dict[str, str]]:
 {query}
 请基于以上文档内容简洁回答：
 """
+    if history:
+        system_prompt += "先前对话用于理解追问。当轮事实依据以本轮召回的文档为准。"
+        user_prompt = "先前对话（仅供理解追问）\n" + json.dumps(history, ensure_ascii=False) + "\n" + user_prompt
     return [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
 
 
-def chat_generate_with_reasoning(query: str, context: List[str]) -> Dict[str, str]:
+def chat_generate_with_reasoning(query: str, context: List[str], history: Optional[list[dict]] = None) -> Dict[str, str]:
     """RAG 问答，同时返回正文与模型思考过程。"""
     logger.info(f"[RAG] 发送提问: {query}")
-    return call_chat_model(_build_rag_messages(query, context))
+    return call_chat_model(_build_rag_messages(query, context, history))
 
 
-def chat_generate(query: str, context: List[str]) -> str:
+def chat_generate(query: str, context: List[str], history: Optional[list[dict]] = None) -> str:
     """RAG 问答（保持原有接口：只返回正文字符串）。"""
-    return chat_generate_with_reasoning(query, context)["content"]
+    return chat_generate_with_reasoning(query, context, history)["content"]

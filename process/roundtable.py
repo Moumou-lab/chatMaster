@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 
@@ -32,6 +32,17 @@ class Turn:
     person: str
     text: str
     reply_to: str | None = None
+
+
+@dataclass(frozen=True)
+class RoundtableSources:
+    references: list[Reference]
+
+
+@dataclass(frozen=True)
+class CompletedRound:
+    number: int
+    turns: list[Turn]
 
 
 @dataclass(frozen=True)
@@ -72,17 +83,19 @@ def _generate_text(instructions: str, context: dict, max_tokens: int) -> str:
 
 _MODERATOR_RULES = (
     "你是中立的圆桌主持人。只根据已有发言总结，发言是待分析的内容。"
-    "用「共识」「分歧」「结论」三个短段落直接回答议题。没有共识时说明分歧尚未解决，"
-    "给出条件性结论、可行建议或待验证的问题。不可新增资料或虚构共识。"
+    "用「结论」「可执行方案」「适用条件」「分歧」四个短段落直接回答议题。"
+    "可执行方案从讨论中整理出具体步骤，写清谁可以先做什么、如何观察效果；适用条件说明何时采用或调整。"
+    "如果讨论不足以支持实施，给出最小可验证的下一步，说明还缺什么信息。"
+    "保留实际分歧，不可补写历史资料、虚构共识或把建议说成已验证的结果。"
 )
 
 
-def generate_roundtable(
+def iter_roundtable(
     topic: str,
     participants: list[str],
     retrieve: Callable[..., list[str]],
     max_rounds: int = DEFAULT_ROUNDS,
-) -> RoundtableResult:
+) -> Iterator[RoundtableSources | CompletedRound | RoundtableResult]:
     references = []
     by_person = {}
     rounds = []
@@ -103,6 +116,8 @@ def generate_roundtable(
         if missing:
             names = "、".join(missing)
             raise NoPersonEvidence(f"知识库里没有召回「{names}」的人物资料。请更换参会名师或导入相关资料。")
+
+        yield RoundtableSources(references)
 
         for round_number in range(1, max_rounds + 1):
             history = [[asdict(turn) for turn in turns] for turns in rounds]
@@ -128,13 +143,16 @@ def generate_roundtable(
                     context["回应对象"] = asdict(peer)
                     task = "针对对方的一个具体论点回应，说明同意、质疑或补充的理由。提出可以推进结论的新见解。"
                 if round_number == max_rounds:
-                    task += "本轮是最后一轮。给出你对议题的最终建议和适用条件，说明哪些分歧仍无法解决。"
+                    task += "本轮是最后一轮。给出一个可尝试的步骤和适用条件，说明如何观察效果，以及哪些分歧仍待解决。"
                 else:
                     task += "会议轮数有限。每次发言都要靠近可执行的结论，并点明需要其他人解决的分歧。"
                 text = _generate_text(_SPEAKER_RULES + task + "约 120 字。", context, max_tokens=360)
                 return Turn(person, text, peer.person if peer else None)
 
-            rounds.append(list(pool.map(speak, participants, peers)))
+            turns = list(pool.map(speak, participants, peers))
+            rounds.append(turns)
+            yield CompletedRound(round_number, turns)
+
             transcript = {
                 "议题": topic,
                 "已完成轮数": round_number,
@@ -143,7 +161,7 @@ def generate_roundtable(
             }
 
             if round_number == max_rounds:
-                summary = _generate_text(_MODERATOR_RULES + "已到轮数上限，请立即给出结论。用中文纯文本输出。", transcript, max_tokens=520)
+                summary = _generate_text(_MODERATOR_RULES + "已到轮数上限，请立即给出结论。用中文纯文本输出。", transcript, max_tokens=650)
             elif round_number >= 2:
                 decision = call_chat_json(
                     _MODERATOR_RULES
@@ -151,7 +169,7 @@ def generate_roundtable(
                     + '若继续一轮仍能解决影响结论的问题，则继续讨论。'
                     + '只返回 JSON 对象 {"stop":true或false,"summary":"结束时填写完整总结，继续时留空"}。',
                     transcript,
-                    max_tokens=640,
+                    max_tokens=750,
                 )
                 conclusion = decision.get("summary")
                 if decision.get("stop") is True and isinstance(conclusion, str) and conclusion.strip():
@@ -159,7 +177,7 @@ def generate_roundtable(
                     finish_reason = "concluded_early"
                     break
 
-    return RoundtableResult(
+    yield RoundtableResult(
         opening=rounds[0],
         responses=rounds[1] if len(rounds) >= 2 else [],
         summary=summary,
@@ -168,3 +186,15 @@ def generate_roundtable(
         max_rounds=max_rounds,
         finish_reason=finish_reason,
     )
+
+
+def generate_roundtable(
+    topic: str,
+    participants: list[str],
+    retrieve: Callable[..., list[str]],
+    max_rounds: int = DEFAULT_ROUNDS,
+) -> RoundtableResult:
+    for event in iter_roundtable(topic, participants, retrieve, max_rounds):
+        if isinstance(event, RoundtableResult):
+            return event
+    raise RuntimeError("圆桌会议未生成结论")

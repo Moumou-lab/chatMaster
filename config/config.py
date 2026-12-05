@@ -53,3 +53,7 @@ def _load_api_keys() -> dict[str, str]:
 _api_keys = _load_api_keys()
 API_KEY = _api_keys.get("SILICONFLOW_API_KEY", "")
 TAVILY_API_KEY = _api_keys.get("TAVILY_API_KEY", "")
+JEVMODEL_API_KEY = _api_keys.get("JEVMODEL_API_KEY", "")
+JEV_MIN_RELEVANCE = float(os.getenv("RAG_JEV_MIN_RELEVANCE", "0.5"))
+if not 0 <= JEV_MIN_RELEVANCE <= 1:
+    raise ValueError("RAG_JEV_MIN_RELEVANCE 必须在 0 和 1 之间")

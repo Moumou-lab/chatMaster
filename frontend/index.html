@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f5ef">
+  <meta name="theme-color" content="#f7f1e9">
   <title>师大先生 · 名师知识问答</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -36,51 +36,59 @@
       </div>
     </section>
 
-    <section class="ask" id="ask" aria-labelledby="ask-title">
-      <div class="section-heading">
-        <span class="section-mark" aria-hidden="true">问</span>
-        <div>
-          <h2 id="ask-title">向师大先生提问</h2>
-          <p id="ask-description">从名师档案中检索资料，为你的问题寻找答案。</p>
-        </div>
-      </div>
-
-      <form id="question-form">
-        <div class="composer">
-          <textarea id="question" name="query" aria-label="你的问题" placeholder="请输入想了解的人物或问题…" rows="2" required></textarea>
-          <button class="send" type="submit">提问 <span aria-hidden="true">↑</span></button>
-        </div>
-      </form>
-
-      <div class="suggestions">
-        <h3>试试这些问题</h3>
-        <div class="question-list">
-          <button type="button">曹孚的教育思想是什么？ <span aria-hidden="true">↗</span></button>
-          <button type="button">曹锡华有哪些学术贡献？ <span aria-hidden="true">↗</span></button>
-          <button type="button">常道直如何理解教育的任务？ <span aria-hidden="true">↗</span></button>
-        </div>
-      </div>
-
-      <p id="status" class="status" role="status" hidden></p>
-      <article id="result" class="result" aria-labelledby="result-title" hidden>
-        <h3 id="result-title">师大先生的回答</h3>
-        <div id="person-panel" class="person-panel" hidden>
-          <div class="person-avatar">
-            <span id="person-initial" aria-hidden="true"></span>
-          </div>
+    <div class="workspace">
+      <section class="ask workspace-input" id="ask" aria-labelledby="ask-title">
+        <div class="section-heading">
+          <span class="section-mark" aria-hidden="true">问</span>
           <div>
-            <p id="person-name" class="person-name"></p>
-            <p class="person-meta">AI 模拟 · 根据资料生成</p>
+            <h2 id="ask-title">向师大先生提问</h2>
+            <p id="ask-description">从名师档案中检索资料，为你的问题寻找答案。</p>
           </div>
         </div>
-        <p class="result-question" id="result-question"></p>
-        <div class="answer" id="answer"></div>
-        <details id="sources" hidden>
-          <summary id="sources-label">查看参考资料</summary>
-          <ol id="source-list"></ol>
-        </details>
+
+        <form id="question-form">
+          <div class="composer">
+            <textarea id="question" name="query" aria-label="你的问题" placeholder="请输入想了解的人物或问题…" rows="2" maxlength="500" required></textarea>
+            <button class="send" type="submit">提问 <span aria-hidden="true">↑</span></button>
+          </div>
+        </form>
+
+        <div class="suggestions">
+          <h3>试试这些问题</h3>
+          <div class="question-list">
+            <button type="button">曹孚的教育思想是什么？ <span aria-hidden="true">↗</span></button>
+            <button type="button">曹锡华有哪些学术贡献？ <span aria-hidden="true">↗</span></button>
+            <button type="button">常道直如何理解教育的任务？ <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+      </section>
+
+      <article id="result" class="ask result-panel" tabindex="-1" aria-labelledby="result-title" hidden>
+        <div class="conversation-header">
+          <h2 id="result-title">知识问答记录</h2>
+          <button id="reset-conversation" class="roundtable-secondary" type="button">新对话</button>
+        </div>
+        <ol id="conversation-turns" class="conversation-turns" aria-label="对话记录"></ol>
+        <template id="conversation-turn-template">
+          <li class="conversation-turn" tabindex="-1">
+            <p class="turn-question"></p>
+            <div class="person-panel" hidden>
+              <div class="person-avatar" aria-hidden="true"></div>
+              <div>
+                <p class="person-name"></p>
+                <p class="person-meta">AI 模拟 · 根据资料生成</p>
+              </div>
+            </div>
+            <p class="status" role="status"></p>
+            <div class="answer" hidden></div>
+            <details class="turn-sources" hidden>
+              <summary>查看参考资料</summary>
+              <ol class="turn-source-list"></ol>
+            </details>
+          </li>
+        </template>
       </article>
-    </section>
+    </div>
   </main>
 
   <footer class="container footer">

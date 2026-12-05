@@ -1,11 +1,14 @@
+import json
 import os
 import re
 import sys
+from contextlib import closing
+from dataclasses import asdict
 from pathlib import Path
 from typing import List, Literal, Optional
 from loguru import logger
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pymilvus.exceptions import MilvusException
@@ -15,9 +18,11 @@ from config.config import *
 from client_init import milvus_client_init
 from my_models.chat_model import chat_generate
 from my_models.embed_model import get_embedding
+from process.conversation import MAX_CONTEXT_TURNS, ConversationTurn, resolve_rag_query
 from process.roleplay import (
     NoPersonEvidence,
     PersonRequired,
+    RoleplayVoiceError,
     WebResearchUnavailable,
     generate_roleplay,
 )
@@ -26,16 +31,22 @@ from process.roundtable import (
     MAX_PARTICIPANTS,
     MAX_ROUNDS,
     MIN_PARTICIPANTS,
+    CompletedRound,
     RoundtableResult,
+    RoundtableSources,
     generate_roundtable,
+    iter_roundtable,
     valid_participant_name,
 )
 from process.roundtable_setup import RoundtablePlan, prepare_roundtable
+from process.searching import DEFAULT_TOP_K, MILVUS_RECALL_LIMIT, search
 
 # ==== 初始化 Milvus Lite ====
 # logger.add(sink=sys.stderr, level="INFO", format="{time} | {level} | {message}")
 logger.info("初始化 Milvus 客户端...")
 client = milvus_client_init()
+if not JEVMODEL_API_KEY:
+    logger.info("[Jev] 未配置 JEVMODEL_API_KEY，使用 Milvus 原排序")
 
 def _unique_preserve(seq: List[str]) -> List[str]:
     seen = set()
@@ -82,25 +93,6 @@ def document_to_milvus(file_path: str, overlap_ratio: float = 0.0):
     logger.success(f"[LoadFile-Para] 成功插入 {len(to_insert)} 条记录")
 
 
-# ==== 检索文档 ====
-def search(query: str, top_k: int = 3) -> List[str]:
-    logger.info(f"[Search] 查询: {query}")
-    embedding = get_embedding([query])[0]
-    results = client.search(
-        collection_name=COLLECTION_NAME,
-        data=[embedding],
-        output_fields=["text"],
-        limit=top_k,
-        params={"metric_type": "COSINE", "params": {"nprobe": 10}}
-    )
-    hits = results[0]
-    texts = [hit.entity.get("text") for hit in hits]
-    # 结果去重，避免返回重复内容影响回答多样性
-    texts_unique = _unique_preserve([t for t in texts if t])[:top_k]
-    logger.info(f"[Search] 命中文档数: {len(texts_unique)}（去重前 {len(texts)}）")
-    return texts_unique
-
-
 # ==== FastAPI 接口 ====
 app = FastAPI()
 
@@ -115,7 +107,8 @@ def frontend_page():
 
 class QueryRequest(BaseModel):
     query: str
-    top_k: Optional[int] = 3
+    top_k: Optional[int] = Field(default=DEFAULT_TOP_K, ge=1, le=MILVUS_RECALL_LIMIT)
+    history: list[ConversationTurn] = Field(default_factory=list, max_length=MAX_CONTEXT_TURNS)
 
 class DocInput(BaseModel):
     text: str
@@ -128,26 +121,36 @@ class IngestFileSpec(BaseModel):
 @app.post("/rag")
 def rag_answer(req: QueryRequest):
     logger.info(f"[API] /rag 请求，query: {req.query!r}")
-    context = search(req.query, top_k=req.top_k)
-    if not context:
-        raise HTTPException(status_code=404, detail="未找到相关文档")
-    answer = chat_generate(req.query, context)
+    history = [turn.model_dump(exclude_none=True) for turn in req.history]
+    try:
+        query = resolve_rag_query(req.query, history)
+        context = search(query, top_k=req.top_k)
+        if not context:
+            raise HTTPException(status_code=404, detail="未找到相关文档")
+        answer = chat_generate(query, context, history=history)
+    except (RuntimeError, RequestException, MilvusException) as error:
+        logger.warning("知识问答生成失败：{}", type(error).__name__)
+        raise HTTPException(status_code=502, detail="知识问答暂时无法生成，请稍后重试。") from error
     return {"answer": answer, "docs": context}
 
 class RoleplayRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
+    history: list[ConversationTurn] = Field(default_factory=list, max_length=MAX_CONTEXT_TURNS)
 
 
 @app.post("/roleplay")
 def roleplay_answer(req: RoleplayRequest):
     try:
-        return generate_roleplay(req.query.strip(), search)
+        history = [turn.model_dump(exclude_none=True) for turn in req.history]
+        return generate_roleplay(req.query.strip(), search, history)
     except PersonRequired as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except NoPersonEvidence as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except WebResearchUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
+    except RoleplayVoiceError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
     except RuntimeError as error:
         if not API_KEY:
             raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。") from error
@@ -187,8 +190,7 @@ def roundtable_prepare(req: RoundtableSetupRequest) -> RoundtablePlan:
         raise HTTPException(status_code=502, detail="暂时无法准备圆桌会议，请重试。") from error
 
 
-@app.post("/roundtable")
-def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
+def _validate_roundtable(req: RoundtableRequest) -> tuple[str, list[str]]:
     topic = req.topic.strip()
     participants = [name.strip() for name in req.participants]
     if not topic:
@@ -200,6 +202,12 @@ def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
     if not API_KEY:
         raise HTTPException(status_code=503, detail="请在 config/api-key.json 中填写 SILICONFLOW_API_KEY。")
 
+    return topic, participants
+
+
+@app.post("/roundtable")
+def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
+    topic, participants = _validate_roundtable(req)
     try:
         return generate_roundtable(topic, participants, search, req.max_rounds)
     except NoPersonEvidence as error:
@@ -207,6 +215,39 @@ def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
     except (RuntimeError, RequestException, MilvusException) as error:
         logger.warning("圆桌会议生成失败：{}", type(error).__name__)
         raise HTTPException(status_code=502, detail="圆桌会议生成失败，请稍后重试。") from error
+
+
+@app.post("/roundtable/stream")
+def roundtable_stream(req: RoundtableRequest) -> StreamingResponse:
+    topic, participants = _validate_roundtable(req)
+
+    def events():
+        try:
+            with closing(iter_roundtable(topic, participants, search, req.max_rounds)) as discussion:
+                for event in discussion:
+                    if isinstance(event, RoundtableSources):
+                        payload = {"type": "references", **asdict(event)}
+                    elif isinstance(event, CompletedRound):
+                        payload = {"type": "round", **asdict(event)}
+                    else:
+                        payload = {
+                            "type": "summary",
+                            "summary": event.summary,
+                            "finish_reason": event.finish_reason,
+                        }
+                    yield json.dumps(payload, ensure_ascii=False) + "\n"
+        except NoPersonEvidence as error:
+            yield json.dumps({"type": "error", "detail": str(error)}, ensure_ascii=False) + "\n"
+        except (RuntimeError, RequestException, MilvusException) as error:
+            logger.warning("圆桌会议生成失败：{}", type(error).__name__)
+            detail = "讨论生成中断，请稍后重试。"
+            yield json.dumps({"type": "error", "detail": detail}, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/add_doc")

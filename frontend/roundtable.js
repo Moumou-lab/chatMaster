@@ -13,6 +13,10 @@ const status = document.querySelector("#meeting-status");
 const result = document.querySelector("#meeting-result");
 const references = document.querySelector("#meeting-source-list");
 const sourceDetails = document.querySelector("#meeting-sources");
+const meetingTally = document.querySelector("#meeting-tally");
+const progress = document.querySelector("#meeting-progress");
+const roundsContainer = document.querySelector("#meeting-rounds");
+const conclusion = document.querySelector("#meeting-conclusion");
 
 let messages = [];
 let currentPlan = null;
@@ -57,18 +61,18 @@ function setBusy(busy) {
   roundBudget.disabled = busy;
 }
 
-async function postJson(path, body, timeout) {
+async function post(path, body, timeout) {
   const response = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
   });
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
     throw new Error(typeof payload.detail === "string" ? payload.detail : "圆桌会议暂时不可用，请稍后重试。");
   }
-  return payload;
+  return response;
 }
 
 function addMessage(role, content) {
@@ -98,7 +102,8 @@ setupForm.addEventListener("submit", async (event) => {
   setBusy(true);
   showStatus("圆桌助手正在确认议题和参会人选…");
   try {
-    const plan = await postJson("/roundtable/prepare", { messages: [...history, user] }, 180_000);
+    const response = await post("/roundtable/prepare", { messages: [...history, user] }, 180_000);
+    const plan = await response.json();
     const roster = plan.participants.length ? `\n当前人选：${plan.participants.join("、")}` : "";
     messages.push(user, { role: "assistant", content: plan.message + roster });
     addMessage("user", content);
@@ -119,6 +124,11 @@ setupForm.addEventListener("submit", async (event) => {
       });
       document.querySelector("#plan-guests").replaceChildren(...guests);
       if (plan.max_rounds !== null) roundBudget.value = plan.max_rounds;
+      planForm.focus({ preventScroll: true });
+      planForm.scrollIntoView({ block: "nearest" });
+    } else {
+      topicField.focus({ preventScroll: true });
+      topicField.scrollIntoView({ block: "nearest" });
     }
     showStatus("");
   } catch (error) {
@@ -128,11 +138,11 @@ setupForm.addEventListener("submit", async (event) => {
   }
 });
 
-function renderRound(turns, index) {
+function renderRound(turns, number) {
   const section = document.createElement("section");
   section.className = "meeting-stage";
   const heading = document.createElement("h3");
-  heading.textContent = `第 ${index + 1} 轮 · ${index === 0 ? "独立发言" : "交叉回应"}`;
+  heading.textContent = `第 ${number} 轮 · ${number === 1 ? "独立发言" : "交叉回应"}`;
   const list = document.createElement("ol");
   list.className = "meeting-turns";
 
@@ -155,13 +165,8 @@ function renderRound(turns, index) {
   return section;
 }
 
-function renderMeeting(topic, payload) {
-  document.querySelector("#meeting-result-topic").textContent = topic;
-  const reason = payload.finish_reason === "concluded_early" ? "主持人提前结束讨论" : "已到设定轮数上限";
-  document.querySelector("#meeting-tally").textContent = `完成 ${payload.rounds.length} / ${payload.max_rounds} 轮 · ${reason}`;
-  document.querySelector("#meeting-rounds").replaceChildren(...payload.rounds.map(renderRound));
-  document.querySelector("#meeting-summary").textContent = payload.summary;
-  references.replaceChildren(...payload.references.map(({ number, person, text }) => {
+function renderReferences(sources) {
+  references.replaceChildren(...sources.map(({ number, person, text }) => {
     const item = document.createElement("li");
     const label = document.createElement("strong");
     label.textContent = `[${number}] ${person}`;
@@ -170,11 +175,30 @@ function renderMeeting(topic, payload) {
     item.append(label, excerpt);
     return item;
   }));
-  sourceDetails.hidden = !payload.references.length;
+  sourceDetails.hidden = !sources.length;
   sourceDetails.open = false;
-  document.querySelector("#meeting-sources-label").textContent = `查看参考资料（${payload.references.length}）`;
-  result.hidden = false;
-  result.focus();
+  document.querySelector("#meeting-sources-label").textContent = `查看参考资料（${sources.length}）`;
+}
+
+async function* meetingEvents(body) {
+  if (!body) throw new Error("未收到讨论记录，请重试。");
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = (pending + value).split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        if (line.trim()) yield JSON.parse(line);
+      }
+    }
+    if (pending.trim()) yield JSON.parse(pending);
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }
 
 planForm.addEventListener("submit", async (event) => {
@@ -184,15 +208,56 @@ planForm.addEventListener("submit", async (event) => {
   const { topic, participants } = currentPlan;
   const max_rounds = Number(roundBudget.value);
   setBusy(true);
-  result.hidden = true;
-  showStatus(`名师正在讨论，最多 ${max_rounds} 轮。完成后会显示讨论记录和结论。`);
+  showStatus("");
+  document.querySelector("#meeting-result-topic").textContent = topic;
+  meetingTally.removeAttribute("data-error");
+  meetingTally.textContent = `正在检索名师资料 · 最多 ${max_rounds} 轮`;
+  roundsContainer.replaceChildren();
+  renderReferences([]);
+  conclusion.hidden = true;
+  progress.max = max_rounds;
+  progress.value = 0;
+  progress.hidden = false;
+  result.hidden = false;
+  result.focus({ preventScroll: true });
+  result.scrollIntoView({ block: "start" });
+
+  let completed = 0;
   try {
-    const payload = await postJson("/roundtable", { topic, participants, max_rounds }, 300_000);
-    renderMeeting(topic, payload);
-    showStatus("讨论已完成。");
+    const response = await post("/roundtable/stream", { topic, participants, max_rounds }, 300_000);
+    for await (const event of meetingEvents(response.body)) {
+      if (event.type === "references") {
+        renderReferences(event.references);
+        meetingTally.textContent = `正在进行第 1 轮 · 剩余 ${max_rounds} 轮`;
+      } else if (event.type === "round") {
+        roundsContainer.append(renderRound(event.turns, event.number));
+        completed = event.number;
+        const remaining = max_rounds - completed;
+        progress.value = completed;
+        if (completed === 1 && document.activeElement === result) {
+          result.scrollIntoView({ block: "start" });
+        }
+        const state = remaining ? `最多还剩 ${remaining} 轮` : "主持人正在整理结论";
+        meetingTally.textContent = `已完成 ${completed} / ${max_rounds} 轮 · ${state}`;
+      } else if (event.type === "summary") {
+        document.querySelector("#meeting-summary").textContent = event.summary;
+        conclusion.hidden = false;
+        const reason = event.finish_reason === "concluded_early" ? "主持人提前结束讨论" : "已到设定轮数上限";
+        meetingTally.textContent = `已完成 ${completed} / ${max_rounds} 轮 · ${reason}`;
+        progress.hidden = true;
+        conclusion.focus({ preventScroll: true });
+        conclusion.scrollIntoView({ block: "start" });
+        return;
+      } else if (event.type === "error") {
+        throw new Error(event.detail);
+      }
+    }
+    throw new Error("讨论连接中断，已完成的轮次仍可查看。");
   } catch (error) {
-    showStatus(error.name === "TimeoutError" ? "等待讨论超时，请重试。" : error.message, true);
+    meetingTally.setAttribute("data-error", "");
+    meetingTally.textContent = error.name === "TimeoutError" ? "等待讨论超时，已完成的轮次仍可查看。" : error.message;
   } finally {
+    progress.hidden = true;
     setBusy(false);
   }
 });
