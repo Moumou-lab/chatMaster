@@ -20,3 +20,7 @@ venv/
 
 # 忽略本地 API 密钥
 /config/api-key.json
+
+# 忽略本地杂项文件
+/someFiles
+

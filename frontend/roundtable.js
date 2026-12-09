@@ -44,8 +44,8 @@ resetButton.addEventListener("click", () => {
 function setReplyMode(reply) {
   inputLabel.textContent = reply ? "继续补充" : "讨论议题";
   topicField.placeholder = reply
-    ? "例如，想听数学教育和教育学名师的看法，请帮我推荐。"
-    : "例如，中学数学教学应如何兼顾基础训练与独立思考？";
+    ? "例如，请从不同高校推荐数学教育和教育学名师。"
+    : "例如，课堂上如何培养学生的独立思考能力？";
 }
 
 function showStatus(message, isError = false) {

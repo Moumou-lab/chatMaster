@@ -1,5 +1,6 @@
 import json
-from contextlib import closing
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, closing
 from dataclasses import asdict
 from pathlib import Path
 from typing import Literal, Optional
@@ -15,7 +16,7 @@ from config.config import API_KEY, JEVMODEL_API_KEY
 from client_init import milvus_client_init
 from my_models.chat_model import chat_generate
 from process.conversation import MAX_CONTEXT_TURNS, ConversationTurn, resolve_rag_query
-from process.embedding import document_to_milvus, ingest_texts
+from process.embedding import document_to_milvus, ingest_directory, ingest_texts
 from process.roleplay import (
     NoPersonEvidence,
     PersonRequired,
@@ -38,15 +39,26 @@ from process.roundtable import (
 from process.roundtable_setup import RoundtablePlan, prepare_roundtable
 from process.searching import DEFAULT_TOP_K, MILVUS_RECALL_LIMIT, search
 
-# ==== 初始化 Milvus Lite ====
-logger.info("初始化 Milvus 客户端...")
-milvus_client_init()
-if not JEVMODEL_API_KEY:
-    logger.info("[Jev] 未配置 JEVMODEL_API_KEY，使用 Milvus 原排序")
+project_dir = Path(__file__).resolve().parent
 
-app = FastAPI()
 
-frontend_dir = Path(__file__).resolve().parent / "frontend"
+def initialize_knowledge_base() -> None:
+    logger.info("初始化 Milvus 客户端...")
+    milvus_client_init()
+    if not JEVMODEL_API_KEY:
+        logger.info("[Jev] 未配置 JEVMODEL_API_KEY，使用 Milvus 原排序")
+    ingest_directory(project_dir / "data" / "raw")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    initialize_knowledge_base()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+frontend_dir = project_dir / "frontend"
 app.mount("/frontend", StaticFiles(directory=frontend_dir), name="frontend")
 
 
@@ -222,10 +234,9 @@ def ingest_file(spec: IngestFileSpec):
 
 
 # ==== 本地测试函数 ====
-def test_local_rag(data_path: str):
+def test_local_rag():
     logger.info("==== 本地测试开始 ====")
     try:
-        document_to_milvus(data_path, overlap_ratio=0.0)
         while True:
             query = input("请输入查询内容 (/bye 退出): ").strip()
             if query.lower() == "/bye":
@@ -243,5 +254,5 @@ def test_local_rag(data_path: str):
 
 
 if __name__ == "__main__":
-    data_path = "data/raw/masters_ecnu.md"
-    test_local_rag(data_path)
+    initialize_knowledge_base()
+    test_local_rag()

@@ -48,7 +48,7 @@
 
 ### 准备
 
-- Markdown 原文保存在 `data/raw/`，可随 Git 提交。
+- Markdown 和其他 UTF-8 文本保存在 `data/raw/`，可随 Git 提交。
 - 默认向量库保存在 `data/vectors/`，启动时会自动创建目录，Git 会忽略该目录。
 - 安装依赖（新增 `openai` SDK）：
   - `pip install -r requirements.txt`
@@ -58,7 +58,7 @@
     - `export RAG_COLLECTION_NAME=rag_documents`
     - `export RAG_EMBEDDING_DIM=1024`  # 请与实际嵌入模型维度保持一致
     - `export RAG_BASE_URL=https://api.siliconflow.cn/v1/`  # OpenAI 兼容接口根地址
-    - `export RAG_CHAT_MODEL=Qwen/Qwen3-8B`  # 对话模型
+    - `export RAG_CHAT_MODEL=deepseek-ai/DeepSeek-V4.1-Flash`  # 对话模型
     - `export RAG_CHAT_MAX_TOKENS=512`
     - `export RAG_ENABLE_THINKING=false`  # 是否开启思考
     - `export RAG_THINKING_BUDGET=1024`  # 思考 token 预算
@@ -67,11 +67,33 @@
 ### 运行 API 服务
 
 - 开发运行：
-  - `uvicorn app:app --reload --port 8000`
+  - `uvicorn app:app --reload --host 0.0.0.0 --port 8888`
+- Web 服务启动和 `python app.py` 进入命令行问答前，都会递归扫描 `data/raw/` 并导入其中的文本文件。新段落通过 SiliconFlow 分批生成向量后写入本地库，已入库的相同段落直接跳过。单个文件失败时会记录文件名和错误，并继续处理其他文件。
+
+#### 后台运行
+
+在项目根目录执行以下命令。关闭终端后，服务会继续监听 `0.0.0.0:8888`。
+
+```bash
+mkdir -p data/vectors
+nohup uvicorn app:app --host 0.0.0.0 --port 8888 \
+  </dev/null >>data/vectors/chatmaster.log 2>&1 &
+echo "$!" > data/vectors/chatmaster.pid
+```
+
+用 `tail -f data/vectors/chatmaster.log` 查看运行日志。
+
+#### 关闭服务
+
+前台运行时，在启动服务的终端按 `Ctrl+C`。后台运行时，在项目根目录执行以下命令。
+
+```bash
+kill "$(cat data/vectors/chatmaster.pid)" && rm data/vectors/chatmaster.pid
+```
 
 ### 使用示例
 
-- 导入文件：
+- 手动导入文件：
   - `POST /ingest_file`，Body: `{ "file_path": "data/raw/xxx.md", "overlap_ratio": 0.0 }`
   - 文件导入和 `POST /add_doc` 都会按段落正文查重。响应中的 `inserted` 和 `skipped` 分别表示新增和跳过的重复段落数。重复段落不会重新生成向量。
 - RAG 问答：
@@ -98,7 +120,6 @@ Milvus 每次最多召回 10 条候选。配置 `config/api-key.json` 的 `JEVMO
 
 - `POST /roleplay`，Body 为 `{"query": "介绍曹锡华"}`。
 - 模型读取 `config/api-key.json` 中的 `SILICONFLOW_API_KEY`，网页资料搜索使用同一文件中的 `TAVILY_API_KEY`，通过官方 `TavilyClient.search()` 调用，搜索深度为 `advanced`。
-- 在新环境使用库内召回前，先通过 `/ingest_file` 导入 `data/raw/masters_ecnu.md`。
 
 ### 圆桌会议
 
@@ -107,26 +128,7 @@ Milvus 每次最多召回 10 条候选。配置 `config/api-key.json` 的 `JEVMO
 - `POST /roundtable/prepare` 接收 `{"messages": [{"role": "user", "content": "讨论数学基础训练，请推荐数学和教育领域的名师"}]}`，返回补充问题或可执行的参会方案。
 - `POST /roundtable` 接收 `{"topic": "数学课堂如何培养独立思考？", "participants": ["曹锡华", "曹孚", "常道直"], "max_rounds": 3}`，返回各轮发言、结论和资料出处。
 - 页面通过 `POST /roundtable/stream` 在每轮完成后展示发言和剩余轮数，并在最后展示方案、适用条件和分歧。
-- 每位名师在发言时能看到剩余轮数和先前讨论。主持人可以提前收束，达到上限时总结共识、分歧和条件性结论。首次使用空库时，先导入 `data/raw/masters_ecnu.md`。
-
-### 模型调用方式
-
-对话接口已改用 OpenAI SDK 调用 SiliconFlow 的 OpenAI 兼容端点，思考参数通过 `extra_body` 传递：
-
-```python
-from my_models.chat_model import chat_generate, chat_generate_with_reasoning
-
-answer = chat_generate(query, context)                  # 只返回正文，兼容原有调用
-result = chat_generate_with_reasoning(query, context)   # {"content": ..., "reasoning_content": ...}
-```
-
-如需切换到带思考的 DeepSeek-V3.2：
-
-```bash
-export RAG_CHAT_MODEL=Pro/deepseek-ai/DeepSeek-V3.2
-export RAG_ENABLE_THINKING=true
-export RAG_THINKING_BUDGET=1024
-```
+- 每位名师在发言时能看到剩余轮数和先前讨论。主持人可以提前收束，达到上限时总结共识、分歧和条件性结论。
 
 ### 说明
 

@@ -10,7 +10,7 @@ const history = [];
 const contextTurnLimit = 6;
 
 if (isRoleplay) {
-  document.title = "师大先生 · 名师角色扮演";
+  document.title = "师大先生 · 上海高校名师角色扮演";
   const knowledgeNav = document.querySelector("#knowledge-nav");
   const roleplayNav = document.querySelector("#roleplay-nav");
   knowledgeNav.classList.remove("nav-current");
@@ -19,16 +19,19 @@ if (isRoleplay) {
   roleplayNav.setAttribute("aria-current", "page");
 
   document.querySelector("#hero-title").textContent = "与名师对话";
-  document.querySelector(".hero-label").lastChild.textContent = " 名师角色扮演";
-  document.querySelector(".hero-description").textContent = "从个人简介和公开资料出发，听名师用第一人称讲述自己的经历与学术。";
+  document.querySelector(".hero-description").textContent = "根据名师档案和公开资料，以第一人称模拟讲述生平与学术经历。";
   document.querySelector(".section-mark").textContent = "师";
   document.querySelector("#ask-title").textContent = "名师角色扮演";
-  document.querySelector("#ask-description").textContent = "输入一位名师的姓名或想问的问题，我会查找简介，并联网补充相关资料。";
-  questionField.placeholder = "例如，介绍曹锡华的学术贡献";
+  document.querySelector("#ask-description").textContent = "输入名师姓名和你想问的问题，可附上学校以便查找资料。";
+  questionField.placeholder = "例如，介绍上海交大刘江来的科研经历";
   questionField.maxLength = 500;
   document.querySelector("#result-title").textContent = "名师对话记录";
 
-  const examples = ["介绍曹锡华", "曹孚是如何理解教育的？", "介绍钱学森的求学经历"];
+  const examples = [
+    "介绍上海交大刘江来的科研经历",
+    "介绍复旦大学陆谷孙的词典编纂经历",
+    "介绍上海应用技术大学汪小帆的研究方向",
+  ];
   document.querySelectorAll(".question-list button").forEach((button, index) => {
     button.firstChild.textContent = examples[index] + " ";
   });
