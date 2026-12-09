@@ -23,7 +23,7 @@ CHAT_API_URL = os.getenv(
 # ==== OpenAI 兼容接口配置 ====
 # OpenAI SDK 只需要 base_url（到 /v1/ 即可），SDK 会自动拼 /chat/completions
 BASE_URL = os.getenv("RAG_BASE_URL", "https://api.siliconflow.cn/v1/")
-CHAT_MODEL = os.getenv("RAG_CHAT_MODEL", "deepseek-ai/DeepSeek-V4.1-Flash")
+CHAT_MODEL = os.getenv("RAG_CHAT_MODEL", "XingChenAGI/Xing4.1-Preview")
 CHAT_MAX_TOKENS = int(os.getenv("RAG_CHAT_MAX_TOKENS", "512"))
 ENABLE_THINKING = os.getenv("RAG_ENABLE_THINKING", "false").lower() in {
     "1", "true", "yes", "on"

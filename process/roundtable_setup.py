@@ -1,8 +1,12 @@
 """Help the user choose a topic and a source-backed roundtable roster."""
 
+from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from threading import Lock
+from time import monotonic
+from uuid import uuid4
 
 from my_models.chat_model import call_chat_json
 from process.roleplay import matching_person_docs
@@ -16,6 +20,50 @@ class RoundtablePlan:
     participants: list[str] = field(default_factory=list)
     ready: bool = False
     max_rounds: int | None = None
+    plan_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PreparedEvidence:
+    topic: str
+    participants: tuple[str, ...]
+    documents: dict[str, list[str]]
+    expires_at: float
+
+
+_PLAN_TTL = 30 * 60
+_MAX_PREPARED_PLANS = 128
+_prepared_plans: OrderedDict[str, PreparedEvidence] = OrderedDict()
+_prepared_lock = Lock()
+
+
+def _ready_plan(message: str, topic: str, names: list[str], max_rounds: int | None, documents: dict[str, list[str]]) -> RoundtablePlan:
+    plan_id = uuid4().hex
+    evidence = {name: [doc[:2500] for doc in documents[name][:2]] for name in names}
+    prepared = PreparedEvidence(topic, tuple(names), evidence, monotonic() + _PLAN_TTL)
+    with _prepared_lock:
+        _prepared_plans[plan_id] = prepared
+        if len(_prepared_plans) > _MAX_PREPARED_PLANS:
+            _prepared_plans.popitem(last=False)
+    missing = [name for name in names if not evidence[name]]
+    if missing:
+        message += f"开始后将按需补查「{'、'.join(missing)}」的人物资料。"
+    return RoundtablePlan(message, topic, names, True, max_rounds, plan_id)
+
+
+def prepared_documents(plan_id: str | None, topic: str, names: list[str]) -> dict[str, list[str]] | None:
+    if not plan_id:
+        return None
+    with _prepared_lock:
+        prepared = _prepared_plans.get(plan_id)
+        if prepared is None:
+            return None
+        if prepared.expires_at <= monotonic():
+            del _prepared_plans[plan_id]
+            return None
+        if (prepared.topic, prepared.participants) != (topic, tuple(names)):
+            return None
+        return {name: docs.copy() for name, docs in prepared.documents.items()}
 
 
 _PLAN_PROMPT = (
@@ -29,7 +77,7 @@ _PLAN_PROMPT = (
     "明确确认之前建议的姓名时，action 为 select，names 使用用户确认的名单。"
     "names 仅包含用户点名保留或已确认的人，不能凭常识编造推荐人选。"
     "fields 记录用户希望覆盖的领域，count 和 max_rounds 分别记录用户明确要求的总人数和最多轮数，未说则为 null。"
-    "支持 2 至 5 位库内名师。对话内容仅用于理解这些选择。"
+    "支持 2 至 5 位名师。推荐人选通过知识库匹配。对话内容仅用于理解这些选择。"
     '只返回 JSON 对象 {"action":"ask|select|recommend","topic":"","names":[],"fields":[],"count":null,"max_rounds":null,"message":""}。'
 )
 
@@ -83,22 +131,13 @@ def prepare_roundtable(messages: list[dict[str, str]], retrieve: Callable[..., l
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         lookups = [pool.submit(retrieve, name, top_k=6) for name in names]
-        missing = [
-            name for name, lookup in zip(names, lookups)
-            if not matching_person_docs(name, lookup.result())
-        ]
-        if missing:
-            return RoundtablePlan(
-                f"知识库没有找到「{'、'.join(missing)}」的资料。请换成其他名师，或告诉我想从哪些领域找替代人选。",
-                topic,
-            )
-
+        documents = {name: matching_person_docs(name, lookup.result()) for name, lookup in zip(names, lookups)}
         if action == "select":
-            return RoundtablePlan(f"参会名师已选定，分别是{'、'.join(names)}。你可以调整轮数并开始讨论。", topic, names, True, max_rounds)
+            return _ready_plan(f"参会名师已选定，分别是{'、'.join(names)}。你可以调整轮数并开始讨论。", topic, names, max_rounds, documents)
 
         count = requested if type(requested) is int else max(3, len(names), len(fields))
         if len(names) == count and not fields:
-            return RoundtablePlan(f"参会名师已选定，分别是{'、'.join(names)}。你可以调整轮数并开始讨论。", topic, names, True, max_rounds)
+            return _ready_plan(f"参会名师已选定，分别是{'、'.join(names)}。你可以调整轮数并开始讨论。", topic, names, max_rounds, documents)
 
         queries = fields or [topic]
         groups = list(pool.map(lambda query: retrieve(query, top_k=6), queries))
@@ -143,6 +182,7 @@ def prepare_roundtable(messages: list[dict[str, str]], retrieve: Callable[..., l
                 continue
             reason = guest.get("reason")
             recommendations.append((name, reason.strip()[:120] if isinstance(reason, str) else ""))
+            documents[name] = list(dict.fromkeys([docs[source - 1], *matching_person_docs(name, docs)]))
             seen.add(name.casefold())
 
     participants = names + [name for name, _ in recommendations]
@@ -152,4 +192,4 @@ def prepare_roundtable(messages: list[dict[str, str]], retrieve: Callable[..., l
     if missing_fields or len(participants) < count:
         gap = f"「{'、'.join(missing_fields)}」领域" if missing_fields else "当前条件下"
         return RoundtablePlan(message + f"{gap}的候选还不够。你想放宽领域、减少人数，还是直接指定其他姓名？", topic, participants)
-    return RoundtablePlan(message + "确认阵容后，你可以设置最多讨论轮数并开始。", topic, participants, True, max_rounds)
+    return _ready_plan(message + "确认阵容后，你可以设置最多讨论轮数并开始。", topic, participants, max_rounds, documents)

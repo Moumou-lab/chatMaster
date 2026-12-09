@@ -1,7 +1,6 @@
-"""Retrieve public sources for one roleplay request."""
+"""Search public sources through Tavily."""
 
 import re
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from html import unescape
 from urllib.parse import urlsplit
@@ -45,31 +44,32 @@ def _https_url(url: str) -> bool:
         return False
 
 
-def _tavily_search(person: str, query: str, api_key: str) -> list[WebSource]:
+def _tavily_search(query: str, person: str, api_key: str) -> list[WebSource]:
     client = TavilyClient(api_key=api_key)
     response = client.search(
         query=query,
-        search_depth="advanced",
-        include_favicon=True,
-        include_usage=True,
+        search_depth="basic",
+        auto_parameters=False,
         max_results=4,
         timeout=25,
     )
     sources = []
+    seen = set()
     for result in response.get("results", []):
         url = result.get("url", "")
         title = _plain_text(result.get("title") or "")
         excerpt = _plain_text(result.get("content") or "")
-        if _https_url(url) and excerpt and person.casefold() in f"{title} {excerpt}".casefold():
+        if _https_url(url) and url not in seen and excerpt and person.casefold() in f"{title} {excerpt}".casefold():
             sources.append(WebSource(title or url, url, excerpt[:1200]))
+            seen.add(url)
     return sources
 
 
-def _search_topic(person: str, query: str) -> list[WebSource] | None:
+def web_search(query: str, *, person: str = "") -> WebResearch:
     if not TAVILY_API_KEY:
-        return None
+        return WebResearch(unavailable=True)
     try:
-        return _tavily_search(person, query, TAVILY_API_KEY)
+        return WebResearch(sources=_tavily_search(query, person, TAVILY_API_KEY))
     except requests.HTTPError as error:
         status = error.response.status_code if error.response is not None else "未知"
         logger.warning("Tavily 网页搜索失败，HTTP {}", status)
@@ -83,27 +83,4 @@ def _search_topic(person: str, query: str) -> list[WebSource] | None:
         ValueError,
     ) as error:
         logger.warning("Tavily 网页搜索失败：{}", type(error).__name__)
-    return None
-
-
-def research_person(person: str, queries: list[str]) -> WebResearch:
-    if not TAVILY_API_KEY:
-        logger.warning("config/api-key.json 中未配置 TAVILY_API_KEY")
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        topics = [pool.submit(_search_topic, person, query) for query in queries]
-        grouped_sources = [topic.result() for topic in topics]
-
-    # Interleave the topics so that one productive search does not crowd out the others.
-    unique = {}
-    for index in range(4):
-        for group in grouped_sources:
-            if group and index < len(group):
-                source = group[index]
-                previous = unique.get(source.url)
-                if previous is None or len(source.excerpt) > len(previous.excerpt):
-                    unique[source.url] = source
-
-    return WebResearch(
-        sources=list(unique.values())[:8],
-        unavailable=all(group is None for group in grouped_sources),
-    )
+    return WebResearch(unavailable=True)

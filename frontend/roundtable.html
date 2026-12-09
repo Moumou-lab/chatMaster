@@ -2,11 +2,14 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f1e9">
-  <title>师大先生 · 圆桌会议</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="roundtable.js" defer></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f7f6f0">
+  <title>圆桌会议 · 师大先生</title>
+  <link rel="stylesheet" href="style.css?v=20261210-centered">
+  <link rel="stylesheet" href="roundtable.css?v=20261210-centered">
+  <script src="vendor/markdown-it-15.0.3.min.js" defer></script>
+  <script src="markdown.js?v=20261210" defer></script>
+  <script src="roundtable.js?v=20261210-centered" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -16,82 +19,113 @@
         <span>师大先生<small>上海高校名师库</small></span>
       </a>
       <nav aria-label="主导航">
-        <a href="./index.html#ask">知识问答</a>
-        <a href="./index.html?mode=roleplay#ask">名师角色扮演</a>
-        <a class="nav-current" href="./roundtable.html" aria-current="page">圆桌会议</a>
-        <a href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
+        <a href="./index.html">知识问答</a>
+        <a href="./index.html?mode=roleplay">名师角色扮演</a>
+        <a href="./roundtable.html" aria-current="page">圆桌会议</a>
       </nav>
+      <a class="about-link" href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
     </div>
   </header>
 
-  <main class="container">
-    <section class="hero roundtable-hero" aria-labelledby="roundtable-title">
-      <div class="roundtable-art" aria-hidden="true"><span></span></div>
-      <div class="hero-copy">
-        <h1 id="roundtable-title">圆桌会议</h1>
-        <p class="hero-description">围绕同一个议题，听上海不同高校名师的模拟对话。确认阵容后，圆桌会在设定轮数内讨论并总结。</p>
+  <main class="container page-main">
+    <section id="meeting-room" class="room-card" aria-labelledby="room-title" tabindex="-1">
+      <header class="room-header">
+        <h1 id="room-title">圆桌会议</h1>
+        <p>AI 模拟 · 依据人物资料</p>
+      </header>
+      <div class="seat-map">
+        <div class="tabletop" aria-hidden="true">
+          <span id="room-state">等待入席</span>
+        </div>
+        <ol id="seat-list" class="seat-list" aria-label="参会名师"></ol>
+      </div>
+      <div class="room-footer">
+        <p id="room-count">可邀请 2–5 位名师</p>
+        <a id="record-link" href="#meeting-result" hidden><span>查看讨论记录</span> <span aria-hidden="true">↓</span></a>
       </div>
     </section>
 
-    <div class="workspace">
-      <section class="ask workspace-input" aria-labelledby="meeting-title">
-        <div class="section-heading">
-          <span class="section-mark" aria-hidden="true">议</span>
+    <div class="meeting-layout">
+      <section id="meeting-setup" class="panel meeting-settings" aria-labelledby="meeting-title">
+        <header class="panel-heading">
+          <span class="panel-icon" aria-hidden="true">议</span>
           <div>
             <h2 id="meeting-title">准备圆桌</h2>
-            <p>AI 模拟 · 发言基于知识库中的人物资料</p>
+            <p>写下议题，并指定名师或请助手推荐人选。</p>
           </div>
-        </div>
+        </header>
 
-        <p class="meeting-intro">输入议题，也可以直接指定名师、说出感兴趣的领域，或请助手推荐。</p>
-        <ol id="setup-dialogue" class="setup-dialogue" aria-live="polite" aria-label="会前对话"></ol>
-
-        <form id="setup-form" class="setup-form">
-          <label class="roundtable-field" for="topic">
-            <span id="setup-input-label">讨论议题</span>
-            <textarea id="topic" rows="2" maxlength="500" placeholder="例如，课堂上如何培养学生的独立思考能力？" required></textarea>
-          </label>
-          <div class="setup-actions">
-            <button class="send" type="submit">发送 <span aria-hidden="true">↑</span></button>
-            <button id="reset-meeting" class="roundtable-secondary" type="button" hidden>重新准备</button>
-          </div>
-        </form>
-
-        <div id="roundtable-examples" class="question-list roundtable-examples" aria-label="议题示例">
-          <button id="example-topic" type="button">请华东师大曹锡华和上海交大刘江来讨论，如何培养学生的独立思考能力？ <span aria-hidden="true">↗</span></button>
-        </div>
+        <section id="setup-record" class="setup-record" aria-labelledby="setup-record-title" hidden>
+          <h3 id="setup-record-title">会前对话</h3>
+          <ol id="setup-dialogue" class="setup-dialogue" aria-live="polite" aria-label="会前对话"></ol>
+        </section>
 
         <form id="meeting-plan" class="meeting-plan" tabindex="-1" aria-labelledby="plan-title" hidden>
           <h3 id="plan-title">确认讨论安排</h3>
           <p id="plan-topic"></p>
-          <ul id="plan-guests" class="plan-guests" aria-label="参会名师"></ul>
+          <ul id="plan-guests" class="guest-list" aria-label="参会名师"></ul>
           <div class="meeting-plan-actions">
             <label class="roundtable-field" for="round-budget">
               <span>最多讨论轮数</span>
               <input id="round-budget" type="number" value="3" min="1" max="5" required>
             </label>
-            <button class="send" type="submit">开始讨论 <span aria-hidden="true">↑</span></button>
+            <button class="send" type="submit">开始讨论 <span aria-hidden="true">→</span></button>
           </div>
         </form>
 
+        <form id="setup-form" class="setup-form">
+          <div class="composer">
+            <label id="setup-input-label" class="sr-only" for="topic">讨论议题</label>
+            <textarea id="topic" rows="2" maxlength="500" placeholder="写下你想讨论的问题…" required></textarea>
+            <div class="composer-actions">
+              <span class="composer-hint" id="topic-count" aria-hidden="true">0 / 500</span>
+              <div class="setup-actions">
+                <button id="reset-meeting" class="secondary" type="button" hidden>重新准备</button>
+                <button class="send" type="submit"><span id="setup-submit-label">确认议题</span><span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+          </div>
+        </form>
         <p id="meeting-status" class="status" role="status" hidden></p>
+
+        <div id="roundtable-examples" class="roundtable-examples">
+          <h3>议题示例</h3>
+          <div class="prompt-list">
+            <button id="example-topic" type="button"><span>请华东师大曹锡华和上海交大刘江来讨论，如何培养学生的独立思考能力？</span><span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
       </section>
 
-      <article id="meeting-result" class="ask result-panel" tabindex="-1" aria-labelledby="meeting-result-title" hidden>
-        <h2 id="meeting-result-title">讨论记录</h2>
-        <p id="meeting-result-topic" class="result-question"></p>
-        <p id="meeting-tally" class="meeting-tally" role="status"></p>
-        <progress id="meeting-progress" class="meeting-progress" aria-label="讨论轮数进度" hidden></progress>
-        <section id="meeting-conclusion" class="meeting-summary" tabindex="-1" aria-labelledby="summary-title" hidden>
-          <h3 id="summary-title">最终结论</h3>
-          <p id="meeting-summary" class="answer"></p>
-        </section>
-        <div id="meeting-rounds"></div>
-        <details id="meeting-sources" hidden>
-          <summary id="meeting-sources-label">查看参考资料</summary>
-          <ol id="meeting-source-list" class="meeting-references"></ol>
-        </details>
-      </article>
+      <div id="meeting-records" class="meeting-records" hidden>
+        <article id="meeting-result" class="panel" tabindex="-1" aria-labelledby="meeting-result-title">
+          <header class="panel-heading">
+            <span class="panel-icon" aria-hidden="true">录</span>
+            <div><h2 id="meeting-result-title">讨论记录</h2></div>
+            <button id="new-meeting" class="secondary" type="button" hidden>新圆桌</button>
+          </header>
+          <p id="meeting-result-topic" class="result-question"></p>
+          <p id="meeting-tally" class="meeting-tally" role="status"></p>
+          <progress id="meeting-progress" class="meeting-progress" aria-label="讨论轮数进度" hidden></progress>
+          <button id="retry-meeting" class="secondary retry-meeting" type="button" hidden>重试讨论</button>
+          <section id="meeting-conclusion" class="meeting-summary" tabindex="-1" aria-labelledby="summary-title" hidden>
+            <h3 id="summary-title">会议纪要</h3>
+            <div id="meeting-summary" class="summary-body"></div>
+          </section>
+          <div id="meeting-rounds" role="log" aria-label="逐轮发言" tabindex="0" hidden></div>
+        </article>
+
+        <aside class="meeting-sidebar" aria-label="会议进度和参考资料">
+          <section id="meeting-agenda" class="panel sidebar-card" aria-labelledby="agenda-title" hidden>
+            <h2 id="agenda-title">会议进度</h2>
+            <ol id="agenda-steps" class="agenda-steps"></ol>
+          </section>
+
+          <details id="meeting-sources" class="panel sidebar-card disclosure" hidden>
+            <summary id="meeting-sources-label">参考资料</summary>
+            <div id="meeting-source-list" class="meeting-references"></div>
+          </details>
+        </aside>
+      </div>
     </div>
   </main>
 

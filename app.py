@@ -12,16 +12,16 @@ from pydantic import BaseModel, Field
 from pymilvus.exceptions import MilvusException
 from requests import RequestException
 
+from agents.knowledge_qa_agent import KnowledgeQAAgent, NoKnowledgeEvidence
+from agents.web_search_tool import WebSearchSession, WebSearchUnavailable
 from config.config import API_KEY, JEVMODEL_API_KEY
 from client_init import milvus_client_init
-from my_models.chat_model import chat_generate
 from process.conversation import MAX_CONTEXT_TURNS, ConversationTurn, resolve_rag_query
 from process.embedding import document_to_milvus, ingest_directory, ingest_texts
 from process.roleplay import (
     NoPersonEvidence,
     PersonRequired,
     RoleplayVoiceError,
-    WebResearchUnavailable,
     generate_roleplay,
 )
 from process.roundtable import (
@@ -36,10 +36,11 @@ from process.roundtable import (
     iter_roundtable,
     valid_participant_name,
 )
-from process.roundtable_setup import RoundtablePlan, prepare_roundtable
+from process.roundtable_setup import RoundtablePlan, prepare_roundtable, prepared_documents
 from process.searching import DEFAULT_TOP_K, MILVUS_RECALL_LIMIT, search
 
 project_dir = Path(__file__).resolve().parent
+_KNOWLEDGE_QA_AGENT = KnowledgeQAAgent()
 
 
 def initialize_knowledge_base() -> None:
@@ -87,13 +88,16 @@ def rag_answer(req: QueryRequest):
     try:
         query = resolve_rag_query(req.query, history)
         context = search(query, top_k=req.top_k)
-        if not context:
-            raise HTTPException(status_code=404, detail="未找到相关文档")
-        answer = chat_generate(query, context, history=history)
+        web = WebSearchSession()
+        result = _KNOWLEDGE_QA_AGENT.answer(query, context, history=history, web=web)
+    except NoKnowledgeEvidence as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except WebSearchUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     except (RuntimeError, RequestException, MilvusException) as error:
         logger.warning("知识问答生成失败：{}", type(error).__name__)
         raise HTTPException(status_code=502, detail="知识问答暂时无法生成，请稍后重试。") from error
-    return {"answer": answer, "docs": context}
+    return {"answer": result.answer, "docs": result.docs, "web_sources": web.links(), "web_unavailable": web.result.unavailable}
 
 class RoleplayRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
@@ -109,7 +113,7 @@ def roleplay_answer(req: RoleplayRequest):
         raise HTTPException(status_code=400, detail=str(error)) from error
     except NoPersonEvidence as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
-    except WebResearchUnavailable as error:
+    except WebSearchUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except RoleplayVoiceError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
@@ -123,6 +127,7 @@ class RoundtableRequest(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
     participants: list[str] = Field(min_length=MIN_PARTICIPANTS, max_length=MAX_PARTICIPANTS)
     max_rounds: int = Field(default=DEFAULT_ROUNDS, ge=1, le=MAX_ROUNDS)
+    plan_id: str | None = Field(default=None, max_length=64)
 
 
 class RoundtableMessage(BaseModel):
@@ -170,10 +175,13 @@ def _validate_roundtable(req: RoundtableRequest) -> tuple[str, list[str]]:
 @app.post("/roundtable")
 def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
     topic, participants = _validate_roundtable(req)
+    documents = prepared_documents(req.plan_id, topic, participants)
     try:
-        return generate_roundtable(topic, participants, search, req.max_rounds)
+        return generate_roundtable(topic, participants, search, req.max_rounds, documents=documents)
     except NoPersonEvidence as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+    except WebSearchUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     except (RuntimeError, RequestException, MilvusException) as error:
         logger.warning("圆桌会议生成失败：{}", type(error).__name__)
         raise HTTPException(status_code=502, detail="圆桌会议生成失败，请稍后重试。") from error
@@ -182,10 +190,11 @@ def roundtable_answer(req: RoundtableRequest) -> RoundtableResult:
 @app.post("/roundtable/stream")
 def roundtable_stream(req: RoundtableRequest) -> StreamingResponse:
     topic, participants = _validate_roundtable(req)
+    documents = prepared_documents(req.plan_id, topic, participants)
 
     def events():
         try:
-            with closing(iter_roundtable(topic, participants, search, req.max_rounds)) as discussion:
+            with closing(iter_roundtable(topic, participants, search, req.max_rounds, documents=documents)) as discussion:
                 for event in discussion:
                     if isinstance(event, RoundtableSources):
                         payload = {"type": "references", **asdict(event)}
@@ -198,7 +207,7 @@ def roundtable_stream(req: RoundtableRequest) -> StreamingResponse:
                             "finish_reason": event.finish_reason,
                         }
                     yield json.dumps(payload, ensure_ascii=False) + "\n"
-        except NoPersonEvidence as error:
+        except (NoPersonEvidence, WebSearchUnavailable) as error:
             yield json.dumps({"type": "error", "detail": str(error)}, ensure_ascii=False) + "\n"
         except (RuntimeError, RequestException, MilvusException) as error:
             logger.warning("圆桌会议生成失败：{}", type(error).__name__)
@@ -246,8 +255,8 @@ def test_local_rag():
             logger.info("=== 检索片段 ===")
             for i, doc in enumerate(context, 1):
                 logger.info(f"[{i}] {doc}")
-            answer = chat_generate(query, context)
-            logger.success("=== 最终回答 ===\n" + answer)
+            result = _KNOWLEDGE_QA_AGENT.answer(query, context)
+            logger.success("=== 最终回答 ===\n" + result.answer)
     except Exception as e:
         logger.error(f"[Test] 本地测试失败: {e}")
         logger.info("==== 本地测试结束 ====")

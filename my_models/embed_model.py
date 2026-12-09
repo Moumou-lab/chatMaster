@@ -1,9 +1,8 @@
-import json
 import requests
-from typing import List, Optional
+from typing import List
 from loguru import logger
 
-from config.config import *
+from config.config import API_KEY, EMBEDDING_API_URL
 
 
 
@@ -27,7 +26,15 @@ def get_embedding(texts: List[str]) -> List[List[float]]:
     }
     resp = requests.post(EMBEDDING_API_URL, headers=headers, json=payload, timeout=60)
     resp.raise_for_status()
-    items = resp.json().get("data", [])
-    embeddings = [item["embedding"] for item in items]
+    payload = resp.json()
+    items = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(items, list) or len(items) != len(texts):
+        raise RuntimeError("Embedding 返回的向量数量与输入数量不一致。")
+    embeddings = []
+    for item in items:
+        vector = item.get("embedding") if isinstance(item, dict) else None
+        if not isinstance(vector, list) or not vector:
+            raise RuntimeError("Embedding 返回了空向量或无效向量。")
+        embeddings.append(vector)
     logger.success(f"[Embedding] 返回嵌入向量数量: {len(embeddings)}")
     return embeddings

@@ -2,13 +2,16 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f1e9">
-  <title>师大先生 · 上海高校名师问答</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f7f6f0">
+  <title>知识问答 · 师大先生</title>
+  <link rel="stylesheet" href="style.css?v=20261210-centered">
+  <link rel="stylesheet" href="knowledge-chat.css?v=20261210-centered">
+  <script src="vendor/markdown-it-15.0.3.min.js" defer></script>
+  <script src="markdown.js?v=20261210" defer></script>
+  <script src="app.js?v=20261210-centered" defer></script>
 </head>
-<body>
+<body class="chat-page">
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="./index.html" aria-label="师大先生首页">
@@ -16,84 +19,68 @@
         <span>师大先生<small>上海高校名师库</small></span>
       </a>
       <nav aria-label="主导航">
-        <a id="knowledge-nav" class="nav-current" href="./index.html#ask" aria-current="page">知识问答</a>
-        <a id="roleplay-nav" href="./index.html?mode=roleplay#ask">名师角色扮演</a>
+        <a id="knowledge-nav" href="./index.html" aria-current="page">知识问答</a>
+        <a id="roleplay-nav" href="./index.html?mode=roleplay">名师角色扮演</a>
         <a href="./roundtable.html">圆桌会议</a>
-        <a href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
       </nav>
+      <div class="chat-header-actions">
+        <button id="reset-conversation" class="secondary" type="button" hidden>新对话</button>
+        <a class="about-link" href="https://github.com/Moumou-lab/chatMaster">关于项目 <span aria-hidden="true">↗</span></a>
+      </div>
     </div>
   </header>
 
-  <main class="container">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-art" aria-hidden="true">
-        <span class="book"><span></span><span></span></span>
-      </div>
-      <div class="hero-copy">
-        <p class="hero-label"><span></span> 上海高校名师档案</p>
-        <h1 id="hero-title">走近师大先生</h1>
-        <p class="hero-description">了解上海各高校名师的生平、<br class="desktop-break">学术成就和教育思想。</p>
+  <main class="chat-main" id="ask">
+    <section id="result" class="chat-record" tabindex="0" aria-label="对话区域">
+      <div class="chat-column chat-content">
+        <header class="chat-welcome" id="chat-welcome">
+          <span class="brand-mark chat-mark" id="chat-mark" aria-hidden="true">师</span>
+          <h1 id="welcome-title">今天想了解哪位名师？</h1>
+          <p id="welcome-description">从档案中了解名师的生平、学术贡献和教育思想。</p>
+          <div class="chat-starters">
+            <h2 id="starter-title">华东师范大学 · 开场推荐</h2>
+            <ul class="starter-list" aria-labelledby="starter-title">
+              <li><button type="button"><span>曹孚如何理解教育的本质？</span><span aria-hidden="true">↗</span></button></li>
+              <li><button type="button"><span>曹锡华对代数群研究有哪些贡献？</span><span aria-hidden="true">↗</span></button></li>
+              <li><button type="button"><span>胡焕庸如何研究中国人口分布？</span><span aria-hidden="true">↗</span></button></li>
+            </ul>
+          </div>
+        </header>
+        <ol id="conversation-turns" class="conversation-turns" aria-label="对话记录"></ol>
       </div>
     </section>
 
-    <div class="workspace">
-      <section class="ask workspace-input" id="ask" aria-labelledby="ask-title">
-        <div class="section-heading">
-          <span class="section-mark" aria-hidden="true">问</span>
-          <div>
-            <h2 id="ask-title">向师大先生提问</h2>
-            <p id="ask-description">从名师档案中检索资料，为你的问题寻找答案。</p>
+    <div class="chat-dock">
+      <form id="question-form" class="chat-column">
+        <div class="composer">
+          <textarea id="question" name="query" aria-label="你的问题" placeholder="输入名师姓名，或写下你想了解的问题…" rows="1" maxlength="500" required></textarea>
+          <div class="composer-actions">
+            <span class="composer-hint" id="question-count" aria-hidden="true">0 / 500</span>
+            <button class="send" type="submit"><span>发送</span><span aria-hidden="true">↑</span></button>
           </div>
         </div>
-
-        <form id="question-form">
-          <div class="composer">
-            <textarea id="question" name="query" aria-label="你的问题" placeholder="请输入想了解的人物或问题…" rows="2" maxlength="500" required></textarea>
-            <button class="send" type="submit">提问 <span aria-hidden="true">↑</span></button>
-          </div>
-        </form>
-
-        <div class="suggestions">
-          <h3>试试这些问题</h3>
-          <div class="question-list">
-            <button type="button">曹孚的教育思想是什么？ <span aria-hidden="true">↗</span></button>
-            <button type="button">曹锡华有哪些学术贡献？ <span aria-hidden="true">↗</span></button>
-            <button type="button">常道直如何理解教育的任务？ <span aria-hidden="true">↗</span></button>
-          </div>
-        </div>
-      </section>
-
-      <article id="result" class="ask result-panel" tabindex="-1" aria-labelledby="result-title" hidden>
-        <div class="conversation-header">
-          <h2 id="result-title">知识问答记录</h2>
-          <button id="reset-conversation" class="roundtable-secondary" type="button">新对话</button>
-        </div>
-        <ol id="conversation-turns" class="conversation-turns" aria-label="对话记录"></ol>
-        <template id="conversation-turn-template">
-          <li class="conversation-turn" tabindex="-1">
-            <p class="turn-question"></p>
-            <div class="person-panel" hidden>
-              <div class="person-avatar" aria-hidden="true"></div>
-              <div>
-                <p class="person-name"></p>
-                <p class="person-meta">AI 模拟 · 根据资料生成</p>
-              </div>
-            </div>
-            <p class="status" role="status"></p>
-            <div class="answer" hidden></div>
-            <details class="turn-sources" hidden>
-              <summary>查看参考资料</summary>
-              <ol class="turn-source-list"></ol>
-            </details>
-          </li>
-        </template>
-      </article>
+        <p class="keyboard-hint">Enter 发送 · Shift + Enter 换行</p>
+      </form>
     </div>
-  </main>
 
-  <footer class="container footer">
-    <span>师大先生</span>
-    <span>chatMaster · 人物科普教育项目</span>
-  </footer>
+    <template id="conversation-turn-template">
+      <li class="conversation-turn">
+        <p class="turn-question"></p>
+        <div class="assistant-heading">
+          <span class="person-avatar" aria-hidden="true">师</span>
+          <div>
+            <p class="person-name">师大先生</p>
+            <p class="person-meta" hidden>AI 模拟 · 依据人物资料</p>
+          </div>
+        </div>
+        <p class="status" role="status"></p>
+        <div class="answer" hidden></div>
+        <details class="turn-sources disclosure" hidden>
+          <summary>参考资料</summary>
+          <ol class="turn-source-list"></ol>
+        </details>
+      </li>
+    </template>
+  </main>
 </body>
 </html>
