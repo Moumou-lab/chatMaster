@@ -63,40 +63,32 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.tavily.search.assert_not_called()
         self.model.assert_called_once()
 
-    def test_faculty_intro_finds_a_local_profile_by_school_and_subject(self):
+    def test_faculty_intro_uses_vector_recall(self):
+        query = "介绍一位复旦的地理老师"
         catalog = Path(application.project_dir, "data", "raw", "复旦大学_名师库.md").read_text(encoding="utf-8")
         profile = next(part for part in catalog.split("\n\n") if part.startswith("【谭其骧："))
+        distractor = "甲老师曾和历史地理研究人员有过交流。"
         milvus = Mock()
-        milvus.query.return_value = [
-            {"text": "【甲：复旦大学心理学教授】\n他和历史地理研究人员有过交流。"},
-            {"text": profile},
-        ]
+        milvus.search.return_value = [[
+            SimpleNamespace(entity={"text": distractor}),
+            SimpleNamespace(entity={"text": profile}),
+        ]]
         self.model.return_value = completion("谭其骧是历史地理学家，曾在复旦大学创办中国历史地理研究室。")
-        with patch.object(searching, "get_client", return_value=milvus):
-            response = self.client.post("/rag", json={"query": "介绍一位复旦的地理老师", "top_k": 1})
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("谭其骧", response.json()["answer"])
-        self.assertEqual(response.json()["docs"], [profile])
-        self.assertIn(profile, self.model.call_args.kwargs["messages"][-1]["content"])
-        self.assertEqual(milvus.query.call_args.kwargs["filter"], 'text like "%复旦大学%" and text like "%地理%"')
-        milvus.search.assert_not_called()
-        self.tavily.search.assert_not_called()
-
-    def test_faculty_intro_without_a_matching_profile_uses_vector_recall(self):
-        query = "推荐一位复旦大学的地理教师"
-        passage = "乙老师曾在复旦大学讲授地理学。"
-        milvus = Mock()
-        milvus.query.return_value = [{"text": passage}]
-        milvus.search.return_value = [[SimpleNamespace(entity={"text": passage})]]
         with (
             patch.object(searching, "get_client", return_value=milvus),
-            patch.object(searching, "get_embedding", return_value=[[0.1]]),
-            patch.object(searching, "rerank_documents", return_value=[passage]) as rerank,
+            patch.object(searching, "get_embedding", return_value=[[0.1]]) as embed,
+            patch.object(searching, "rerank_documents", return_value=[profile, distractor]) as rerank,
         ):
-            self.assertEqual(searching.search(query), [passage])
-        milvus.query.assert_called_once()
+            response = self.client.post("/rag", json={"query": query, "top_k": 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["docs"], [profile])
+        self.assertIn(profile, self.model.call_args.kwargs["messages"][-1]["content"])
+        self.assertNotIn(distractor, self.model.call_args.kwargs["messages"][-1]["content"])
+        embed.assert_called_once_with([query])
+        milvus.query.assert_not_called()
         milvus.search.assert_called_once()
-        rerank.assert_called_once_with(query, [passage])
+        rerank.assert_called_once_with(query, [distractor, profile])
+        self.tavily.search.assert_not_called()
 
     def test_knowledge_miss_searches_once_and_returns_source_link(self):
         self.model.side_effect = [

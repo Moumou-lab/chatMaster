@@ -98,7 +98,6 @@ kill "$(cat data/vectors/chatmaster.pid)" && rm data/vectors/chatmaster.pid
   - 文件导入和 `POST /add_doc` 都会按段落正文查重。响应中的 `inserted` 和 `skipped` 分别表示新增和跳过的重复段落数。重复段落不会重新生成向量。
 - RAG 问答：
   - `POST /rag`，Body: `{ "query": "你的问题", "top_k": 3 }`
-  - 对「介绍一位复旦的地理老师」这类按学校和学科找老师的问题，优先查找标题包含学科、正文提及学校的人物资料。没有匹配的人物资料时，继续走向量检索。
   - 库内未召回资料，或资料不足以回答时，由模型调用 `web_search` 补充，再结合库内和网页资料作答。知识问答、名师角色扮演、圆桌均使用同一个工具。配置 `TAVILY_API_KEY` 后，每次用户请求最多执行一次实际搜索。
 
 ### Jev 相关性筛选
