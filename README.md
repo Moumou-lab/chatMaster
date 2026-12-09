@@ -52,7 +52,7 @@
 - 默认向量库保存在 `data/vectors/`，启动时会自动创建目录，Git 会忽略该目录。
 - 安装依赖（新增 `openai` SDK）：
   - `pip install -r requirements.txt`
-- 复制 `config/api-key-example.json` 为 `config/api-key.json`，填写 `SILICONFLOW_API_KEY`。真实配置文件已加入忽略规则。
+- 复制 `config/api-key-example.json` 为 `config/api-key.json`，保留模板中的三个键名，填写 `SILICONFLOW_API_KEY`，并按需填写联网搜索和重排序密钥。真实配置文件已加入忽略规则。
 - 可选环境变量：
     - `export RAG_DB_FILE=./data/vectors/rag_local.db`
     - `export RAG_COLLECTION_NAME=rag_documents`

@@ -16,9 +16,6 @@ DIMENSION = int(os.getenv("RAG_EMBEDDING_DIM", "1024"))
 EMBEDDING_API_URL = os.getenv(
     "RAG_EMBEDDING_API_URL", "https://api.siliconflow.cn/v1/embeddings"
 )
-CHAT_API_URL = os.getenv(
-    "RAG_CHAT_API_URL", "https://api.siliconflow.cn/v1/chat/completions"
-)
 
 # ==== OpenAI 兼容接口配置 ====
 # OpenAI SDK 只需要 base_url（到 /v1/ 即可），SDK 会自动拼 /chat/completions
@@ -35,25 +32,11 @@ CHAT_TIMEOUT = float(os.getenv("RAG_CHAT_TIMEOUT", "60"))
 
 # ==== 本地 API 密钥 ====
 API_KEY_FILE = Path(__file__).with_name("api-key.json")
+_api_keys = json.loads(API_KEY_FILE.read_text(encoding="utf-8"))
+API_KEY = _api_keys["SILICONFLOW_API_KEY"]
+TAVILY_API_KEY = _api_keys["TAVILY_API_KEY"]
+JEVMODEL_API_KEY = _api_keys["JEVMODEL_API_KEY"]
 
-
-def _load_api_keys() -> dict[str, str]:
-    try:
-        data = json.loads(API_KEY_FILE.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except json.JSONDecodeError as error:
-        raise ValueError("config/api-key.json 格式错误，请参考 api-key-example.json。") from error
-
-    if not isinstance(data, dict) or any(not isinstance(value, str) for value in data.values()):
-        raise ValueError("config/api-key.json 必须是以字符串作为值的 JSON 对象。")
-    return {name: value.strip() for name, value in data.items()}
-
-
-_api_keys = _load_api_keys()
-API_KEY = _api_keys.get("SILICONFLOW_API_KEY", "")
-TAVILY_API_KEY = _api_keys.get("TAVILY_API_KEY", "")
-JEVMODEL_API_KEY = _api_keys.get("JEVMODEL_API_KEY", "")
 JEV_MIN_RELEVANCE = float(os.getenv("RAG_JEV_MIN_RELEVANCE", "0.5"))
 if not 0 <= JEV_MIN_RELEVANCE <= 1:
     raise ValueError("RAG_JEV_MIN_RELEVANCE 必须在 0 和 1 之间")

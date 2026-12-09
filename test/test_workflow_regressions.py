@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 from fastapi.testclient import TestClient
+from openai import APIError
 
 import app as application
 from agents import web_search_tool
@@ -43,12 +44,13 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.client = stack.enter_context(TestClient(application.app))
 
     def test_empty_embedding_returns_controlled_error(self):
-        response = Mock()
-        with patch.object(embed_model, "API_KEY", "test-key"), patch.object(embed_model.requests, "post", return_value=response):
+        with patch.object(embed_model, "_client") as embedding_client:
             for payload in ({"data": []}, {"data": [{"embedding": []}]}):
                 with self.subTest(payload=payload):
-                    response.json.return_value = payload
+                    embedding_client.post.return_value = payload
                     self.assertEqual(self.client.post("/rag", json={"query": "甲老师"}).status_code, 502)
+            embedding_client.post.side_effect = APIError("Embedding unavailable", Mock(headers={}), body=None)
+            self.assertEqual(self.client.post("/rag", json={"query": "甲老师"}).status_code, 502)
         self.tavily.search.assert_not_called()
 
     def test_local_answer_does_not_search_when_model_skips_tool(self):
